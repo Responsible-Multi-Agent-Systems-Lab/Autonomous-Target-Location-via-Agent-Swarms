@@ -107,12 +107,18 @@ Every tunable — grid size, wall density, `T_max`, `decay_rate`, `noise_std`,
 
 ## Known issues
 
-- **`decay_rate` defaults to `1.0`, which makes the simulation do nothing.** At that
-  value the field is effectively zero more than two cells from the source, so there is
-  no gradient and no agent ever arrives, in any mode. Pass something in the 5–15 range
-  on a 30–50 cell grid. Verified: 30x30, 8 agents, `decay_rate=8.0`, seed 3, mode C →
-  6/8 agents arrive within 200 ticks. The default is left alone rather than silently
-  retuned, in case recorded results depend on it.
+- **`decay_rate` defaults to `1.0`, which makes the simulation do nothing.** The field
+  is `T_max*exp(-d/decay_rate)`; at `1.0` the reading is effectively zero more than two
+  cells from the source, so there is no gradient and not one agent arrives, in any mode.
+  Measured (mode C, `max_ticks=200`, `decay_rate=8.0`, 30x30, 8 agents): seeds 2/3/4
+  converge 7, 6 and 8 agents; seed 1 converges none. The default is left alone rather
+  than silently retuned, in case recorded results depend on it.
+- **Convergence does not hold at the plan's default 50x50 grid.** Measured (15 agents,
+  `comm_radius=7`, `max_ticks=500`): `decay_rate` 1.0 and 5.0 arrive zero agents in both
+  mode `none` and mode `C`; `decay_rate=15.0` arrives one agent in mode C and zero in
+  `none`. So raising `decay_rate` is necessary but not sufficient — either the tick
+  budget, `comm_radius`, `epsilon` decay or the PSO weights need tuning at that scale
+  before any mode comparison at 50x50 means anything.
 - **Slow.** `Agent.decide_and_move` runs two full-grid BFS passes per agent per tick.
   A 30x30 / 8-agent / 200-tick run takes ~10s; 50x50 with 15 agents does not finish
   quickly. The fix `AGENTS.md` already prescribes — cache one BFS map per unique target

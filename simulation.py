@@ -108,14 +108,8 @@ class Simulation:
         # Start at (0,0) if free, otherwise find nearest free cell
         start_cell = (0, 0)
         if start_cell not in self.grid.free_cells:
-            # Find nearest free cell to (0,0) using BFS
-            dist_map = self.grid.bfs_distances((0, 0))
-            # Find the free cell with smallest distance
-            candidates = [(k, v) for k, v in dist_map.items() if k in self.grid.free_cells]
-            if candidates:
-                start_cell = min(candidates, key=lambda x: x[1])[0]
-            else:
-                start_cell = list(self.grid.free_cells)[0]
+            # BFS cannot start on a wall, so fall back to Manhattan-nearest free cell
+            start_cell = min(self.grid.free_cells, key=lambda c: abs(c[0]) + abs(c[1]))
 
         # Ensure start cell is not the source
         if start_cell == self.field.source:

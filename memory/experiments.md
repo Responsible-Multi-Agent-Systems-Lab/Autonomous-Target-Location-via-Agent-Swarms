@@ -73,6 +73,9 @@ condition unconvergeable by arithmetic rather than by coordination — it report
 .venv/Scripts/python -m swarm.sweep --demo --comm C --failure byzantine --seed 3
 ```
 
+Fault magnitude is exposed on both CLIs: `--inflation`, `--bias`, `--delay`,
+`--loss-prob`, plus `--n-faulty` and `--onset`.
+
 Writes `runs.csv` (one row per run) and `summary.csv` (aggregated by failure
 mode and comm mode) into `--out`, and prints the summary table.
 
@@ -94,6 +97,21 @@ animation showed movement with no sensing and no communication, and the links it
 drew were decoration. **It must never advance agents itself**, or the picture
 stops being evidence about the thing under study.
 
+`--save out.gif` writes an animation instead of opening a window, switching the
+matplotlib backend to Agg. Rendering costs roughly 0.5 s per frame and holds the
+frames in memory, so render one at a time and never alongside a running sweep.
+
+An animation is an illustration of an effect, never evidence for it. The seed
+behind one must be checked against a headless run of the same configuration
+before any caption is written — a seed that shows the effect on average need not
+show it in the instance picked.
+
+## Figures
+
+`progress/make_figures.py --runs <runs.csv> --out <png> --subtitle <text>` builds
+the two-panel convergence and belief-error figure from a sweep's raw rows. The
+belief-error axis scales to the data.
+
 ## Important constraints
 
 - Run from the repository root; modules import by bare name.
@@ -108,5 +126,9 @@ stops being evidence about the thing under study.
   model instead of agents reading each other's attributes.
 - Arrival switched from self-reported reading to true geodesic distance.
 - Convergence denominator switched to active agents.
-- `swarm/sweep.py` and its CSV output created; fault magnitude parameters exposed.
-- `swarm/visualize.py` rewired to drive the real simulation loop.
+- `swarm/sweep.py` and its CSV output created; fault magnitude parameters exposed
+  on both CLIs.
+- `swarm/visualize.py` rewired to drive the real simulation loop, then given
+  `--save` for GIF output.
+- `progress/make_figures.py` parameterised by results directory and output path.
+- Moved into the `swarm` package; entry points are run with `-m`.

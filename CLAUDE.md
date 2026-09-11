@@ -24,17 +24,21 @@ they disagree, fix the memory.
 
 ## Running things
 
-Everything runs from the repository root — modules import each other by bare
-name, there is no package.
+Run from the repository root. The simulation is the `swarm` package; the two
+entry points are modules inside it, run with `-m`.
 
 ```bash
-.venv/Scripts/python -m pytest test_swarm.py -q     # tests
-.venv/Scripts/python sweep.py --seeds 20 --jobs 8   # full experiment, writes results/
-.venv/Scripts/python sweep.py --demo --comm C --failure byzantine --seed 3
-.venv/Scripts/python visualize.py --comm C --failure byzantine --n-faulty 2
+.venv/Scripts/python -m pytest -q     # tests
+.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8   # full experiment, writes results/
+.venv/Scripts/python -m swarm.sweep --demo --comm C --failure byzantine --seed 3
+.venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 ```
 
-Always use `.venv`. If it is absent: `python -m venv .venv`.
+Always use `.venv`. If it is absent:
+`python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"`.
+
+Dependencies live in `pyproject.toml` and nowhere else. `pytest` is a `dev`
+extra, not a runtime dependency.
 
 ## Rules specific to this repository
 
@@ -55,7 +59,7 @@ source, the start cell and which agents are faulty. Comparisons are paired by
 seed, otherwise the difference being measured is the map.
 
 **Report failure rates over seeds, never a single run.** Individual runs vary
-enormously. `sweep.py` exists so that no claim rests on one trajectory.
+enormously. `swarm/sweep.py` exists so that no claim rests on one trajectory.
 
 **Every tunable is a keyword argument** on `Simulation.__init__`,
 `Agent.__init__` or `FailureModel`. Never inline a constant into the loop.
@@ -66,8 +70,9 @@ effect can be attributed to a stage. If a new fault touches two, it is two fault
 ## Code style
 
 Python 3.11+. Standard library plus `numpy` and `matplotlib`; nothing else.
+Inside the package, import siblings absolutely — `from swarm.grid import Grid`.
 No comments or docstrings except where they explain *why* a non-obvious choice was
-made — the scoring function in `agent.py` is the model for that. Prefer flat code
+made — the scoring function in `swarm/agent.py` is the model for that. Prefer flat code
 over abstraction. Add or update a test for non-trivial logic changes.
 
 ## Maintaining this memory

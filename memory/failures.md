@@ -4,7 +4,7 @@
 
 Injects one coordination fault at a time into a running swarm, so that an effect
 on the outcome can be attributed to a specific stage of the agent loop rather
-than to "something went wrong". `failures.py`.
+than to "something went wrong". `swarm/failures.py`.
 
 This is the component the project exists for. Everything else is the substrate.
 
@@ -39,7 +39,7 @@ into an already-converging swarm rather than a cold one.
 ## Configuration
 
 `mode`, `n_faulty`, `onset_tick`, `inflation`, `bias`, `delay`, `loss_prob`,
-`seed`. All are exposed on `sweep.py` and `visualize.py`.
+`seed`. All are exposed on `swarm/sweep.py` and `swarm/visualize.py`.
 
 ## Important constraints
 
@@ -66,7 +66,7 @@ position-dependent, and would be a different fault.
 
 ## Testing
 
-`test_swarm.py`, the failure injection section: rejection of an unknown mode,
+`tests/test_swarm.py`, the failure injection section: rejection of an unknown mode,
 seed-stable agent selection, a silent agent freezing at onset and never moving
 again, byzantine inflation of an outgoing message, the exact delay profile of
 stale delivery, the drop rate of lossy delivery, a biased sensor shifting only
@@ -76,4 +76,4 @@ the faulty agent, and the control injecting nothing.
 
 - Created. Peers previously read each other's attributes directly, which left
   nothing for a fault to corrupt; `agent.Message` was introduced alongside this.
-- Fault magnitude parameters exposed through `sweep.py`.
+- Fault magnitude parameters exposed through `swarm/sweep.py`.

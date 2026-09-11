@@ -36,7 +36,7 @@ def load(path: Path) -> list[dict]:
 def main() -> int:
     runs_path = ROOT / "results" / "runs.csv"
     if not runs_path.exists():
-        print(f"missing {runs_path}; run sweep.py first", file=sys.stderr)
+        print(f"missing {runs_path}; run `python -m swarm.sweep` first", file=sys.stderr)
         return 1
     rows = load(runs_path)
 

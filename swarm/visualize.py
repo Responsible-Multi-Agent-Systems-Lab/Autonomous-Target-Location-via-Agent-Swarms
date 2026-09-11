@@ -17,9 +17,9 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from matplotlib.collections import LineCollection
 
-from failures import MODES as FAILURE_MODES, FailureModel
-from grid import line_of_sight
-from simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
+from swarm.failures import MODES as FAILURE_MODES, FailureModel
+from swarm.grid import line_of_sight
+from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
 
 
 class SwarmVisualizer:

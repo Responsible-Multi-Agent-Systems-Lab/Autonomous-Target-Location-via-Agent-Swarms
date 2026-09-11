@@ -67,8 +67,8 @@ condition rather than by the map.
 ## Reproducing it
 
 ```bash
-.venv/Scripts/python -m pytest test_swarm.py -q
-.venv/Scripts/python sweep.py --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
+.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
 .venv/Scripts/python progress/make_figures.py
-.venv/Scripts/python visualize.py --comm C --failure byzantine --n-faulty 2
+.venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 ```

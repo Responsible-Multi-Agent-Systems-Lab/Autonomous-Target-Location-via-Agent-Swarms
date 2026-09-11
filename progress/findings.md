@@ -101,7 +101,7 @@ already as destructive as five (`A` 38% at delay 1, 30% at delay 5). It is not
 about how old the information is. It is about whether corrections can ever
 overtake the claims they correct.
 
-The result is locked in `test_swarm.py` as
+The result is locked in `tests/test_swarm.py` as
 `test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones`.
 
 ## What this suggests

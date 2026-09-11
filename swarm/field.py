@@ -6,7 +6,7 @@ import math
 import random
 from typing import Dict, Tuple
 
-from grid import Grid, Cell
+from swarm.grid import Grid, Cell
 
 
 class ScalarField:

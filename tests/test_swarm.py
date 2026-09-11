@@ -11,11 +11,11 @@ import math
 
 import pytest
 
-from agent import Agent, Message
-from failures import FailureModel
-from field import ScalarField, choose_distant_source, default_decay_rate
-from grid import Grid, generate_sparse_walls, line_of_sight
-from simulation import COMM_MODES, Simulation
+from swarm.agent import Agent, Message
+from swarm.failures import FailureModel
+from swarm.field import ScalarField, choose_distant_source, default_decay_rate
+from swarm.grid import Grid, generate_sparse_walls, line_of_sight
+from swarm.simulation import COMM_MODES, Simulation
 
 
 # -- grid ---------------------------------------------------------------

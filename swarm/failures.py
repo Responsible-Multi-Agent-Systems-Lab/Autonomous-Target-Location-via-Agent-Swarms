@@ -20,7 +20,7 @@ from collections import deque
 from dataclasses import dataclass, field as dc_field
 from typing import Dict, List, Tuple
 
-from agent import Agent, Message
+from swarm.agent import Agent, Message
 
 MODES = ("none", "silent", "byzantine", "stale", "lossy", "biased")
 

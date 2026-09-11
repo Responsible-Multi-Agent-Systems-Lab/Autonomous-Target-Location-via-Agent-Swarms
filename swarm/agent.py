@@ -11,7 +11,7 @@ import random
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from grid import Grid, Cell
+from swarm.grid import Grid, Cell
 
 
 @dataclass(frozen=True)

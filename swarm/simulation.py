@@ -12,10 +12,10 @@ import random
 from dataclasses import dataclass, asdict
 from typing import Any, Dict, List, Optional
 
-from agent import Agent, Message
-from failures import FailureModel
-from field import ScalarField, choose_distant_source
-from grid import Grid, Cell, generate_sparse_walls, line_of_sight
+from swarm.agent import Agent, Message
+from swarm.failures import FailureModel
+from swarm.field import ScalarField, choose_distant_source
+from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 
 COMM_MODES = ("none", "A", "B", "C")
 

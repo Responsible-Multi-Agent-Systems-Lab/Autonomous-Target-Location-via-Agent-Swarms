@@ -36,27 +36,27 @@ Full write-up with the numbers, the mechanism and the limits: **[`progress/`](pr
 
 ## Running it
 
-Python 3.11+, `numpy` and `matplotlib`. Everything runs from the repository root.
+Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt
+.venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest test_swarm.py -q       # 37 tests
-.venv/Scripts/python sweep.py --seeds 20 --jobs 8     # the experiment -> results/
-.venv/Scripts/python visualize.py --comm C --failure byzantine --n-faulty 2
+.venv/Scripts/python -m pytest -q                        # 37 tests
+.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
+.venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 ```
 
-`sweep.py --help` and `visualize.py --help` list every knob.
+`python -m swarm.sweep --help` and `python -m swarm.visualize --help` list every knob.
 
 ## How it works
 
 ### The world
 
-`grid.py` holds walls and 4-connected free space, validated to be fully
+`swarm/grid.py` holds walls and 4-connected free space, validated to be fully
 connected, with BFS geodesic distance maps memoised per cell.
 
-`field.py` puts a hidden source somewhere far from the swarm's start and defines
+`swarm/field.py` puts a hidden source somewhere far from the swarm's start and defines
 
 ```
 value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std²)
@@ -113,18 +113,20 @@ inflated broadcast), `stale` (delayed delivery), `lossy` (dropped delivery), plu
 ## Layout
 
 ```
-grid.py         walls, connectivity, memoised geodesic distance, line of sight
-field.py        the hidden source and the scalar field
-agent.py        sensing, belief revision, messages, the movement rule
-failures.py     the fault injection layer
-simulation.py   the tick, the four comm modes, the metrics
-sweep.py        headless experiment runner -> CSV
-visualize.py    live animation of one run
-test_swarm.py   37 tests
-progress/       the write-up, the figure, and what changed
-results/        sweep output
-docs/           literature tables, the proposal, and the original design plan
-docs/archive/   an abandoned earlier direction, kept for reference only
+swarm/
+  grid.py         walls, connectivity, memoised geodesic distance, line of sight
+  field.py        the hidden source and the scalar field
+  agent.py        sensing, belief revision, messages, the movement rule
+  failures.py     the fault injection layer
+  simulation.py   the tick, the four comm modes, the metrics
+  sweep.py        headless experiment runner -> CSV
+  visualize.py    live animation of one run
+tests/            37 tests
+progress/         the write-up, the figure, and what changed
+results/          sweep output
+docs/             literature tables, the proposal, and the original design plan
+docs/archive/     an abandoned earlier direction, kept for reference only
+pyproject.toml    dependencies, dev extra, pytest configuration
 ```
 
 ## Reading the metrics

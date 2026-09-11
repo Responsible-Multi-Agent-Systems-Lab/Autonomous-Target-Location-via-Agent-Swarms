@@ -37,6 +37,10 @@ def run_one(job: Dict[str, Any]) -> Dict[str, Any]:
         mode=job["failure_mode"],
         n_faulty=job["n_faulty"],
         onset_tick=job["onset_tick"],
+        inflation=job["inflation"],
+        bias=job["bias"],
+        delay=job["delay"],
+        loss_prob=job["loss_prob"],
         seed=job["seed"],
     )
     sim = Simulation(
@@ -63,6 +67,10 @@ def build_jobs(args: argparse.Namespace) -> List[Dict[str, Any]]:
             "max_ticks": args.ticks,
             "n_faulty": args.n_faulty,
             "onset_tick": args.onset,
+            "inflation": args.inflation,
+            "bias": args.bias,
+            "delay": args.delay,
+            "loss_prob": args.loss_prob,
         }
         for comm in args.comm
         for fail in args.failure
@@ -116,7 +124,14 @@ def write_csv(path: Path, rows: List[Dict[str, Any]], fields: List[str]) -> None
 def demo(args: argparse.Namespace) -> None:
     """Run one condition and write its per-tick trace, for inspecting a single run."""
     failure = FailureModel(
-        mode=args.failure[0], n_faulty=args.n_faulty, onset_tick=args.onset, seed=args.seed
+        mode=args.failure[0],
+        n_faulty=args.n_faulty,
+        onset_tick=args.onset,
+        inflation=args.inflation,
+        bias=args.bias,
+        delay=args.delay,
+        loss_prob=args.loss_prob,
+        seed=args.seed,
     )
     sim = Simulation(
         grid_width=args.grid,
@@ -148,6 +163,10 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--ticks", type=int, default=400)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0, help="tick at which the fault starts")
+    p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
+    p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
+    p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
+    p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
     p.add_argument("--jobs", type=int, default=0, help="worker processes; 0 = serial")
     p.add_argument("--out", default="results")
     p.add_argument("--demo", action="store_true", help="one run with a per-tick trace")

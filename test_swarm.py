@@ -296,3 +296,32 @@ def test_the_control_condition_injects_nothing():
     sim.run(max_ticks=30, stop_on_convergence=False)
     assert not failure.faulty_ids
     assert all(a.active for a in sim.agents)
+
+
+def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones():
+    """Why stale messages break gossip but not local broadcast.
+
+    A relayed belief keeps circulating after its author has measured the cell and
+    lowered its estimate, so a correction has to outrun copies of the claim it is
+    correcting. Delay the delivery by even one tick and the correction always
+    loses: the swarm-wide claim becomes unable to fall at all. Mode B is immune
+    because a claim is only ever asserted by the agent that measured it, so a
+    retraction has no stale copy to compete with.
+    """
+    def retractions(comm, delay):
+        failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
+        sim = Simulation(40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1)
+        falls, previous = 0, float("-inf")
+        for _ in range(150):
+            sim.run_tick()
+            peak = max(a.believed_best_reading for a in sim.agents)
+            falls += peak < previous - 1e-9
+            previous = peak
+        return falls
+
+    for relaying_mode in ("A", "C"):
+        assert retractions(relaying_mode, delay=0) > 0
+        assert retractions(relaying_mode, delay=1) == 0
+
+    assert retractions("B", delay=0) > 0
+    assert retractions("B", delay=1) > 0

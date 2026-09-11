@@ -1,334 +1,153 @@
-"""Visualization module: animated demo of the swarm source-search simulation."""
+"""Live animation of a swarm search, driven by the real simulation loop.
+
+The animation is a view onto a ``Simulation``; it calls ``run_tick`` and renders
+whatever state that produced. It must never advance agents itself, or the picture
+stops being evidence about the thing under study.
+
+    python visualize.py --comm C --failure byzantine --n-faulty 2 --seed 3
+"""
 
 from __future__ import annotations
+
+import argparse
+import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.collections import LineCollection
 
-from grid import Grid
-from field import ScalarField
-from agent import Agent
-
-
-# ---------------------------------------------------------------------------
-# Colour map: blue (cold) → red (hot)
-# ---------------------------------------------------------------------------
-def make_heatmap_cmap() -> plt.cm.Colormap:
-    """Create a blue→red heatmap colormap for the scalar field."""
-    return plt.cm.colors.ListedColormap(
-        ["#0000FF", "#00FFFF", "#FFFF00", "#FF0000"]
-    )
+from failures import MODES as FAILURE_MODES, FailureModel
+from grid import line_of_sight
+from simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
 
 
-# ---------------------------------------------------------------------------
-# Visualization class
-# ---------------------------------------------------------------------------
 class SwarmVisualizer:
-    """Runs an animated visualization of the swarm searching for a hidden source."""
+    """Renders one ``Simulation`` as it runs."""
 
-    def __init__(
-        self,
-        grid: Grid,
-        field: ScalarField,
-        agents: list[Agent],
-        *,
-        comm_radius: float = 5.0,
-        walls_block_comms: bool = True,
-        agent_colors: list[str] | None = None,
-    ):
-        self.grid = grid
-        self.field = field
-        self.agents = agents
-        self.comm_radius = comm_radius
-        self.walls_block_comms = walls_block_comms
-        self.n_agents = len(agents)
-        self.cmap = make_heatmap_cmap()
-        self.tick_count = 0
+    def __init__(self, sim: Simulation):
+        self.sim = sim
+        self.fig, self.ax = plt.subplots(figsize=(9, 9))
 
-        # Figure setup
-        self.fig, self.ax = plt.subplots(figsize=(10, 9))
-        self.fig.suptitle("Swarm Source-Search Simulation", fontsize=16)
-
-        # Heatmap background
-        self._setup_heatmap()
-
-        # Grid elements - walls
+        self._draw_field()
         self._draw_walls()
 
-        # Agent scatter
-        self.agent_scatter = self.ax.scatter(
-            [a.position[0] for a in agents],
-            [a.position[1] for a in agents],
-            s=100,
-            c=agent_colors or ["C0"] * self.n_agents,
-            edgecolors="k",
-            zorder=5,
-            label="Agents",
+        self.comm_links = LineCollection([], colors="#00bcd4", alpha=0.45, linewidths=1.0, zorder=2)
+        self.ax.add_collection(self.comm_links)
+
+        self.healthy = self.ax.scatter([], [], s=90, c="#1f77b4", edgecolors="k", zorder=5, label="agent")
+        self.faulty = self.ax.scatter([], [], s=110, c="#d62728", marker="X", edgecolors="k", zorder=6, label="faulty agent")
+        self.beliefs = self.ax.scatter([], [], s=40, c="k", marker="v", zorder=4, label="believed best")
+        self.ax.scatter(
+            [sim.field.source[0]], [sim.field.source[1]],
+            s=280, c="yellow", marker="*", edgecolors="k", zorder=7, label="true source",
         )
 
-        # Believed global best markers (small triangles)
-        self.belief_scatter = self.ax.scatter(
-            [a.believed_global_best_position[0] for a in agents],
-            [a.believed_global_best_position[1] for a in agents],
-            s=30,
-            marker="v",
-            c="k",
-            zorder=5,
-            label="Believed best",
+        self.hud = self.ax.text(
+            0.02, 0.98, "", transform=self.ax.transAxes, fontsize=10, family="monospace",
+            va="top", bbox=dict(boxstyle="round", facecolor="white", alpha=0.85),
         )
 
-        # Communication links: will be redrawn each frame as a line collection
-        self.comm_collection = None
-
-        # HUD text
-        self.tick_text = self.ax.text(
-            0.02, 0.95, "", transform=self.ax.transAxes, fontsize=12,
-            verticalalignment="top", bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
-        )
-        self.arrived_text = self.ax.text(
-            0.02, 0.88, "", transform=self.ax.transAxes, fontsize=12,
-            verticalalignment="top", bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
-        )
-        self.best_reading_text = self.ax.text(
-            0.02, 0.81, "", transform=self.ax.transAxes, fontsize=12,
-            verticalalignment="top", bbox=dict(boxstyle="round", facecolor="white", alpha=0.8),
-        )
-
-        # Source marker (star) - shown throughout
-        self.source_marker = self.ax.scatter(
-            [], [], marker="*", s=200, c="yellow", edgecolors="gold", zorder=6, label="Source"
-        )
-
-        # Set axis limits
-        self.ax.set_xlim(-0.5, self.grid.width - 0.5)
-        self.ax.set_ylim(-0.5, self.grid.height - 0.5)
-        self.ax.set_xticks(range(self.grid.width))
-        self.ax.set_yticks(range(self.grid.height))
+        self.ax.set_xlim(-0.5, sim.grid.width - 0.5)
+        self.ax.set_ylim(-0.5, sim.grid.height - 0.5)
         self.ax.set_aspect("equal")
-        self.ax.grid(True, alpha=0.3)
-        self.ax.set_title("FREE = traversable, WALL = obstacle")
-
-        # Legend
-        self.ax.legend(loc="lower right", fontsize=9)
-
-    # -----------------------------------------------------------------
-    # Grid / wall rendering
-    # -----------------------------------------------------------------
-    def _setup_heatmap(self):
-        """Render the scalar field as a heatmap background."""
-        field_vals = np.zeros((self.grid.height, self.grid.width))
-        for x in range(self.grid.width):
-            for y in range(self.grid.height):
-                if (x, y) in self.grid.free_cells:
-                    field_vals[y, x] = self.field.value_at_deterministic((x, y))
-        self.im = self.ax.imshow(
-            field_vals,
-            extent=(0, self.grid.width, 0, self.grid.height),
-            origin="upper",
-            cmap=self.cmap,
-            alpha=0.8,
-            vmin=0,
-            vmax=100,
+        self.ax.legend(loc="lower right", fontsize=8, framealpha=0.9)
+        self.ax.set_title(
+            f"mode {sim.communication_mode}: {COMM_MODE_DESCRIPTIONS[sim.communication_mode]}\n"
+            f"failure: {sim.failure.label()}",
+            fontsize=10,
         )
 
-    def _draw_walls(self):
-        """Draw wall cells as black blocks."""
-        wall_xs = []
-        wall_ys = []
-        for x in range(self.grid.width):
-            for y in range(self.grid.height):
-                if (x, y) not in self.grid.free_cells:
-                    wall_xs.append(x)
-                    wall_ys.append(y)
-        if wall_xs:
-            self.ax.scatter(wall_xs, wall_ys, s=100, c="black", edgecolor="black", zorder=4)
-        # Store wall positions for potential updates
-        self._wall_xs = wall_xs
-        self._wall_ys = wall_ys
+    def _draw_field(self) -> None:
+        """Heatmap of the noiseless field. Agents never see this, the viewer does."""
+        values = np.full((self.sim.grid.height, self.sim.grid.width), np.nan)
+        for (x, y) in self.sim.grid.free_cells:
+            values[y, x] = self.sim.field.value_at_deterministic((x, y))
+        image = self.ax.imshow(
+            values, origin="lower", cmap="inferno", zorder=0,
+            extent=(-0.5, self.sim.grid.width - 0.5, -0.5, self.sim.grid.height - 0.5),
+        )
+        self.fig.colorbar(image, ax=self.ax, shrink=0.75, label="field value")
 
-    # -----------------------------------------------------------------
-    # Communication links
-    # -----------------------------------------------------------------
-    def _get_comm_segments(self) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-        """Return list of ((x_start, y_start), (x_end, y_end)) for communication links."""
+    def _draw_walls(self) -> None:
+        walls = list(self.sim.grid.walls)
+        if walls:
+            self.ax.scatter(
+                [w[0] for w in walls], [w[1] for w in walls],
+                s=28, c="#222222", marker="s", zorder=1,
+            )
+
+    def _comm_segments(self) -> list:
+        """The links that actually carried a message this tick."""
+        if self.sim.communication_mode == "none":
+            return []
+        live = [a for a in self.sim.agents if a.active]
         segments = []
-        for i in range(self.n_agents):
-            for j in range(i + 1, self.n_agents):
-                a_i = self.agents[i]
-                a_j = self.agents[j]
-                dx = a_i.position[0] - a_j.position[0]
-                dy = a_i.position[1] - a_j.position[1]
-                if dx * dx + dy * dy <= self.comm_radius ** 2 + 1e-9:
-                    if not self.walls_block_comms or self._line_of_sight(a_i.position, a_j.position, self.grid):
-                        segments.append(((a_i.position[0], a_i.position[1]), (a_j.position[0], a_j.position[1])))
+        for i, a in enumerate(live):
+            for b in live[i + 1:]:
+                if self.sim.communication_mode == "A":
+                    segments.append((a.position, b.position))
+                elif self.sim._can_hear(a, b):
+                    segments.append((a.position, b.position))
         return segments
 
-    @staticmethod
-    def _line_of_sight(a: tuple[int, int], b: tuple[int, int], grid: Grid) -> bool:
-        """Bresenham line-of-sight check: returns True if no wall blocks the line."""
-        ax, ay = a
-        bx, by = b
-        steep = abs(by - ay) > abs(bx - ax)
-        if steep:
-            ax, ay = ay, ax
-            bx, by = by, bx
-        if ax > bx:
-            ax, bx = bx, ax
-            ay, by = by, ay
-        dx = bx - ax
-        dy = abs(by - ay)
-        err = dx // 2
-        ystep = 1 if by > ay else -1
-        x = ax
-        for y in range(ay, by, ystep):
-            if steep:
-                cx, cy = y, x
-            else:
-                cx, cy = x, y
-            if cx < 0 or cx >= grid.width or cy < 0 or cy >= grid.height:
-                continue
-            if (cx, cy) not in grid.free_cells:
-                return False
-            err -= dy
-            if err < 0:
-                x += 1
-                err += dx
-        return True
+    def update(self, _frame: int):
+        record = self.sim.run_tick()
 
-    # -----------------------------------------------------------------
-    # Animation update
-    # -----------------------------------------------------------------
-    def update(self, frame: int):
-        """Update one animation frame."""
-        # Run one simulation tick
-        self._advance_tick()
+        faulty_ids = self.sim.failure.faulty_ids
+        healthy = [a.position for a in self.sim.agents if a.agent_id not in faulty_ids]
+        faulty = [a.position for a in self.sim.agents if a.agent_id in faulty_ids]
+        self.healthy.set_offsets(healthy or np.empty((0, 2)))
+        self.faulty.set_offsets(faulty or np.empty((0, 2)))
+        self.beliefs.set_offsets([a.believed_best_position for a in self.sim.agents])
+        self.comm_links.set_segments(self._comm_segments())
 
-        # Update agent positions
-        positions = [(a.position[0], a.position[1]) for a in self.agents]
-        xs, ys = zip(*positions) if positions else ([], [])
-        self.agent_scatter.set_offsets(list(zip(xs, ys)))
-
-        # Update believed global best markers
-        belief_positions = [(a.believed_global_best_position[0], a.believed_global_best_position[1]) for a in self.agents]
-        bx, by = zip(*belief_positions) if belief_positions else ([], [])
-        self.belief_scatter.set_offsets(list(zip(bx, by)))
-
-        # Update communication links
-        segments = self._get_comm_segments()
-        if self.comm_collection is None:
-            # Create line collection on first frame
-            from matplotlib.collections import LineCollection
-            self.comm_collection = self.ax.add_collection(
-                LineCollection(
-                    segments,
-                    colors="c",
-                    alpha=0.3,
-                    linewidths=1,
-                    zorder=2,
-                )
-            )
-        else:
-            # Update existing collection
-            self.comm_collection.set_segments(segments)
-
-        # Update HUD
-        n_arrived = sum(1 for a in self.agents if a.has_arrived(self.field.t_max))
-        self.tick_count += 1
-        tick_str = f"Tick: {self.tick_count}"
-        arrived_str = f"Arrived: {n_arrived}/{self.n_agents}"
-        best_reading = max(a.personal_best_reading for a in self.agents)
-        best_str = f"Best reading: {best_reading:.1f}"
-
-        self.tick_text.set_text(tick_str)
-        self.arrived_text.set_text(arrived_str)
-        self.best_reading_text.set_text(best_str)
-
-        # Update source marker
-        self.source_marker.set_offsets([self.field.source])
-
-        return (
-            self.agent_scatter,
-            self.belief_scatter,
-            self.comm_collection,
-            self.tick_text,
-            self.arrived_text,
-            self.best_reading_text,
-            self.source_marker,
-            self.im,
+        self.hud.set_text(
+            f"tick        {record.tick}\n"
+            f"arrived     {record.n_arrived}/{record.n_active} active\n"
+            f"mean dist   {record.mean_distance:.1f}\n"
+            f"belief err  {record.belief_error}\n"
+            f"messages    {record.n_messages}\n"
+            f"explored    {record.cells_explored}"
         )
+        return self.healthy, self.faulty, self.beliefs, self.comm_links, self.hud
 
-    def _advance_tick(self):
-        """Advance the simulation one tick.
-
-        In a full integration, this would call sim.run_tick().
-        For the visualization, we directly advance agent states.
-        """
-        # Directly advance each agent's decision and movement
-        for agent in self.agents:
-            agent.decide_and_move(self.field)
-
-    # -----------------------------------------------------------------
-    # Run
-    # -----------------------------------------------------------------
-    def run(self, max_ticks: int = 200, interval: int = 200):
-        """Run the animated simulation."""
-        anim = FuncAnimation(
-            self.fig,
-            self.update,
-            frames=max_ticks,
-            interval=interval,
-            blit=False,
-            repeat=False,
+    def run(self, max_ticks: int = 400, interval: int = 60) -> None:
+        self._anim = FuncAnimation(
+            self.fig, self.update, frames=max_ticks, interval=interval, blit=False, repeat=False
         )
         plt.tight_layout()
         plt.show()
 
 
-# ---------------------------------------------------------------------------
-# Entry point for quick demo
-# ---------------------------------------------------------------------------
-def run_visualization(
-    grid_width: int = 50,
-    grid_height: int = 50,
-    wall_density: float = 0.15,
-    num_agents: int = 10,
-    comm_radius: float = 5.0,
-    communication_mode: str = "C",
-    seed: int | None = None,
-    walls_block_comms: bool = True,
-    max_ticks: int = 200,
-    interval: int = 200,
-):
-    """Run the full simulation + visualization end-to-end."""
-    from simulation import Simulation
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--comm", default="C", choices=COMM_MODES)
+    p.add_argument("--failure", default="none", choices=FAILURE_MODES)
+    p.add_argument("--grid", type=int, default=40)
+    p.add_argument("--agents", type=int, default=12)
+    p.add_argument("--comm-radius", type=float, default=8.0)
+    p.add_argument("--n-faulty", type=int, default=1)
+    p.add_argument("--onset", type=int, default=0)
+    p.add_argument("--ticks", type=int, default=400)
+    p.add_argument("--interval", type=int, default=60, help="milliseconds per frame")
+    p.add_argument("--seed", type=int, default=1)
+    args = p.parse_args(argv)
 
     sim = Simulation(
-        grid_width=grid_width,
-        grid_height=grid_height,
-        wall_density=wall_density,
-        num_agents=num_agents,
-        communication_mode=communication_mode,
-        seed=seed,
-        comm_radius=comm_radius,
-        walls_block_comms=walls_block_comms,
+        grid_width=args.grid,
+        grid_height=args.grid,
+        num_agents=args.agents,
+        communication_mode=args.comm,
+        comm_radius=args.comm_radius,
+        failure=FailureModel(
+            mode=args.failure, n_faulty=args.n_faulty, onset_tick=args.onset, seed=args.seed
+        ),
+        seed=args.seed,
     )
-
-    agents = sim.agents
-    visualizer = SwarmVisualizer(
-        grid=sim.grid,
-        field=sim.field,
-        agents=agents,
-        comm_radius=comm_radius,
-        walls_block_comms=walls_block_comms,
-    )
-
-    visualizer.run(max_ticks=max_ticks, interval=interval)
+    SwarmVisualizer(sim).run(max_ticks=args.ticks, interval=args.interval)
+    return 0
 
 
-# ---------------------------------------------------------------------------
-# Standalone entry point
-# ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    run_visualization()
+    sys.exit(main())

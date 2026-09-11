@@ -4,6 +4,8 @@ What the project was, what was wrong with it, what it is now, and what the
 experiment found.
 
 - `findings.md` — the experimental result and the mechanism behind it
+- `scale_check.md` — the same sweep repeated at 50x50; it replicates and strengthens
+- `media/` — animations of a healthy run and of the same fault breaking one mode but not another
 - `changes.md` — every change made, why it was needed, and the evidence
 - `results.png` — the headline figure
 - `make_figures.py` — regenerates the figure from `results/runs.csv`

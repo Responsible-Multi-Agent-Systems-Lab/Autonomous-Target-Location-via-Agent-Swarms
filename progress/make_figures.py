@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import statistics
 import sys
@@ -33,8 +34,14 @@ def load(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def main() -> int:
-    runs_path = ROOT / "results" / "runs.csv"
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", default="results/runs.csv", help="sweep runs.csv to plot")
+    parser.add_argument("--out", default="progress/results.png")
+    parser.add_argument("--subtitle", default="20 seeds, 40x40, 12 agents, 3 faulty")
+    args = parser.parse_args(argv)
+
+    runs_path = ROOT / args.runs
     if not runs_path.exists():
         print(f"missing {runs_path}; run `python -m swarm.sweep` first", file=sys.stderr)
         return 1
@@ -69,7 +76,7 @@ def main() -> int:
     top.set_xticks(list(positions), faults)
     top.set_ylabel("runs converged (%)")
     top.set_title(
-        "Convergence under injected faults (20 seeds, 40x40, 12 agents, 3 faulty)\n"
+        f"Convergence under injected faults ({args.subtitle})\n"
         "relaying beliefs (A, C) is fastest when healthy and most fragile when faulted",
         fontsize=11,
     )
@@ -82,11 +89,13 @@ def main() -> int:
     bottom.set_xlabel("injected fault")
     bottom.set_title("How wrong the swarm's strongest claim ends up", fontsize=11)
     bottom.legend(fontsize=8, ncol=4, loc="upper left", framealpha=0.95)
-    bottom.set_ylim(0, 46)
+    worst = max(statistics.mean(belief[k]) for k in belief)
+    bottom.set_ylim(0, worst * 1.35 + 2)
     bottom.grid(axis="y", alpha=0.3)
 
     fig.tight_layout()
-    out = ROOT / "progress" / "results.png"
+    out = ROOT / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=130)
     print(f"wrote {out}")
     return 0

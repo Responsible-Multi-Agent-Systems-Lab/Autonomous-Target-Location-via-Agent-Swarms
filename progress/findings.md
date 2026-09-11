@@ -118,8 +118,8 @@ unread, because defences are a stated non-goal.
 
 ## Limits on these claims
 
-- **Only 40x40 was swept.** The findings are not yet known to hold at other
-  sizes, and `Simulation`'s own defaults are 50x50.
+- **Swept at 40x40 and 50x50.** Both sizes agree and the effect is stronger at
+  the larger one — see `scale_check.md`. Two points is not a scaling law.
 - **One point per fault magnitude**, except `stale`, where delay 1 and 5 were
   both run. `n_faulty` was fixed at 3 of 12; the point where a swarm's resistance
   to a lie breaks down was not located.

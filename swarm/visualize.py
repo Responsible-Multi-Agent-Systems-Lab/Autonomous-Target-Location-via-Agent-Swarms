@@ -13,13 +13,14 @@ import argparse
 import sys
 
 import numpy as np
+import matplotlib
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
+from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.collections import LineCollection
 
-from failures import MODES as FAILURE_MODES, FailureModel
-from grid import line_of_sight
-from simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
+from swarm.failures import MODES as FAILURE_MODES, FailureModel
+from swarm.grid import line_of_sight
+from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
 
 
 class SwarmVisualizer:
@@ -27,7 +28,7 @@ class SwarmVisualizer:
 
     def __init__(self, sim: Simulation):
         self.sim = sim
-        self.fig, self.ax = plt.subplots(figsize=(9, 9))
+        self.fig, self.ax = plt.subplots(figsize=(7.5, 7.5))
 
         self._draw_field()
         self._draw_walls()
@@ -112,12 +113,17 @@ class SwarmVisualizer:
         )
         return self.healthy, self.faulty, self.beliefs, self.comm_links, self.hud
 
-    def run(self, max_ticks: int = 400, interval: int = 60) -> None:
+    def run(self, max_ticks: int = 400, interval: int = 60, save: str | None = None) -> None:
+        """Animate the run. With *save*, write a GIF instead of opening a window."""
         self._anim = FuncAnimation(
             self.fig, self.update, frames=max_ticks, interval=interval, blit=False, repeat=False
         )
         plt.tight_layout()
-        plt.show()
+        if save:
+            self._anim.save(save, writer=PillowWriter(fps=max(1, 1000 // interval)), dpi=70)
+            plt.close(self.fig)
+        else:
+            plt.show()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,10 +135,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
+    p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
+    p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
+    p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
+    p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
     p.add_argument("--ticks", type=int, default=400)
     p.add_argument("--interval", type=int, default=60, help="milliseconds per frame")
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--save", help="write a GIF here instead of opening a window")
     args = p.parse_args(argv)
+
+    if args.save:
+        matplotlib.use("Agg")
 
     sim = Simulation(
         grid_width=args.grid,
@@ -141,11 +155,20 @@ def main(argv: list[str] | None = None) -> int:
         communication_mode=args.comm,
         comm_radius=args.comm_radius,
         failure=FailureModel(
-            mode=args.failure, n_faulty=args.n_faulty, onset_tick=args.onset, seed=args.seed
+            mode=args.failure,
+            n_faulty=args.n_faulty,
+            onset_tick=args.onset,
+            inflation=args.inflation,
+            bias=args.bias,
+            delay=args.delay,
+            loss_prob=args.loss_prob,
+            seed=args.seed,
         ),
         seed=args.seed,
     )
-    SwarmVisualizer(sim).run(max_ticks=args.ticks, interval=args.interval)
+    SwarmVisualizer(sim).run(max_ticks=args.ticks, interval=args.interval, save=args.save)
+    if args.save:
+        print(f"wrote {args.save}")
     return 0
 
 

@@ -3,12 +3,12 @@
 ## Purpose
 
 Defines the search problem: where agents can walk, and what they can smell. Two
-files, `grid.py` and `field.py`, with no knowledge of agents or communication.
+files, `swarm/grid.py` and `swarm/field.py`, with no knowledge of agents or communication.
 
 ## Location
 
-- `grid.py` — `Grid`, `generate_sparse_walls`, `line_of_sight`
-- `field.py` — `ScalarField`, `choose_distant_source`, `default_decay_rate`
+- `swarm/grid.py` — `Grid`, `generate_sparse_walls`, `line_of_sight`
+- `swarm/field.py` — `ScalarField`, `choose_distant_source`, `default_decay_rate`
 
 ## Architecture
 
@@ -34,7 +34,7 @@ The returned dict is the live cache entry, not a copy. Callers must not mutate i
 
 `line_of_sight(grid, a, b)` walks the dominant axis of the segment and tests the
 nearest cell at each step, endpoints included. It lives here because both
-`simulation.py` (who can hear whom) and `visualize.py` (which links to draw) need
+`swarm/simulation.py` (who can hear whom) and `swarm/visualize.py` (which links to draw) need
 it, and two separate copies had already drifted apart and both had bugs.
 
 ### ScalarField
@@ -85,7 +85,7 @@ no difference between conditions was visible.
 
 ## Testing
 
-`test_swarm.py`, the `grid` and `field` sections: connectivity enforcement,
+`tests/test_swarm.py`, the `grid` and `field` sections: connectivity enforcement,
 rejection of a split grid, geodesic-not-Euclidean distance, walls bending the
 gradient, cache consistency, line of sight, seed reproducibility, and that the
 source is placed far from the start.

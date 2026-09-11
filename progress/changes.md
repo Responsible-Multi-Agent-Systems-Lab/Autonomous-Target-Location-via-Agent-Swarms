@@ -13,7 +13,7 @@ which is why fixing any one of them in isolation changed nothing visible.
 
 ### 1. The gradient term could not rank anything
 
-`agent.py` computed a single `gradient_bonus` scalar and added `g * gradient_bonus`
+`swarm/agent.py` computed a single `gradient_bonus` scalar and added `g * gradient_bonus`
 to every neighbour's score. The same number for every candidate. It shifted all
 scores equally and therefore changed no decision — gradient following did not
 exist, despite being weighted, tunable and apparently implemented.
@@ -98,7 +98,7 @@ and only communication helps — which is the regime the faults act on.
 
 ### 7. The animation was not showing the simulation
 
-`visualize.py::_advance_tick` called `agent.decide_and_move` directly and **never
+`swarm/visualize.py::_advance_tick` called `agent.decide_and_move` directly and **never
 called `sim.run_tick()`**. The animation showed agents moving with no sensing and
 no communication taking place. The communication links it drew between them were
 decoration.
@@ -148,16 +148,16 @@ grid now take 4.5 ms. This is what makes a 480-run sweep possible at all. The
 duplicated connectivity search and the second BFS inside `geodesic_distance` were
 deleted rather than also cached.
 
-`line_of_sight` existed in two copies, in `simulation.py` and `visualize.py`. They
+`line_of_sight` existed in two copies, in `swarm/simulation.py` and `swarm/visualize.py`. They
 had drifted apart and both were wrong — one reached into `grid._walls`, both used
 a `range` that excluded the endpoint, neither handled a zero-length segment.
-Consolidated into one implementation in `grid.py`, used by both.
+Consolidated into one implementation in `swarm/grid.py`, used by both.
 
 ---
 
 ## Part 3 — what was added
 
-### `failures.py`
+### `swarm/failures.py`
 
 The fault injection layer, and the reason the project exists. One `FailureModel`
 dataclass, five faults plus a control, each corrupting exactly one stage of the
@@ -195,14 +195,14 @@ saw a different world from agent 11.
 the signal in the results. Neither existed; the old metrics could only say how
 many agents arrived, which cannot distinguish "slow" from "confidently wrong".
 
-### `sweep.py`
+### `swarm/sweep.py`
 
 Headless experiment runner over every (comm mode, fault, seed) cell, parallel
 across processes, writing per-run rows and aggregates to CSV and printing a
 summary table. 480 runs in about 2 minutes at `--jobs 8`. Also `--demo` for one
 run with a per-tick trace.
 
-### `test_swarm.py`
+### `tests/test_swarm.py`
 
 37 tests, covering exactly the properties that were silently wrong: geodesic
 distance bending around walls, seed reproducibility, repeated sensing converging

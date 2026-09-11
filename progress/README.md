@@ -4,6 +4,8 @@ What the project was, what was wrong with it, what it is now, and what the
 experiment found.
 
 - `findings.md` — the experimental result and the mechanism behind it
+- `scale_check.md` — the same sweep repeated at 50x50; it replicates and strengthens
+- `media/` — animations of a healthy run and of the same fault breaking one mode but not another
 - `changes.md` — every change made, why it was needed, and the evidence
 - `results.png` — the headline figure
 - `make_figures.py` — regenerates the figure from `results/runs.csv`
@@ -67,8 +69,8 @@ condition rather than by the map.
 ## Reproducing it
 
 ```bash
-.venv/Scripts/python -m pytest test_swarm.py -q
-.venv/Scripts/python sweep.py --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
+.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
 .venv/Scripts/python progress/make_figures.py
-.venv/Scripts/python visualize.py --comm C --failure byzantine --n-faulty 2
+.venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 ```

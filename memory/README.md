@@ -6,10 +6,10 @@ status and open work.
 
 | File | Covers | Read before |
 |---|---|---|
-| `environment.md` | `grid.py`, `field.py` — walls, geodesic distance, the scalar field, source placement | touching the map, the distance cache, the field shape, or `decay_rate` |
-| `agent.md` | `agent.py` — sensing, belief revision, messages, the movement scoring function | touching how agents decide, what they know, or the PSO weights |
-| `failures.md` | `failures.py` — the fault taxonomy and where each one hooks in | adding or changing a fault, or interpreting a condition's result |
-| `experiments.md` | `simulation.py`, `sweep.py`, `visualize.py` — the tick, comm modes, metrics, the sweep | changing the loop, adding a metric, or running an experiment |
+| `environment.md` | `swarm/grid.py`, `swarm/field.py` — walls, geodesic distance, the scalar field, source placement | touching the map, the distance cache, the field shape, or `decay_rate` |
+| `agent.md` | `swarm/agent.py` — sensing, belief revision, messages, the movement scoring function | touching how agents decide, what they know, or the PSO weights |
+| `failures.md` | `swarm/failures.py` — the fault taxonomy and where each one hooks in | adding or changing a fault, or interpreting a condition's result |
+| `experiments.md` | `swarm/simulation.py`, `swarm/sweep.py`, `swarm/visualize.py` — the tick, comm modes, metrics, the sweep | changing the loop, adding a metric, or running an experiment |
 
 ## When to add a file
 

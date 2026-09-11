@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Runs conditions and measures them. `simulation.py` is one run; `sweep.py` is the
-grid of runs; `visualize.py` is one run rendered live.
+Runs conditions and measures them. `swarm/simulation.py` is one run; `swarm/sweep.py` is the
+grid of runs; `swarm/visualize.py` is one run rendered live.
 
 ## Location
 
-- `simulation.py` — `Simulation`, `TickRecord`, `COMM_MODES`
-- `sweep.py` — CLI, `run_one`, `summarise`
-- `visualize.py` — `SwarmVisualizer`, CLI
+- `swarm/simulation.py` — `Simulation`, `TickRecord`, `COMM_MODES`
+- `swarm/sweep.py` — CLI, `run_one`, `summarise`
+- `swarm/visualize.py` — `SwarmVisualizer`, CLI
 
 ## The tick
 
@@ -68,9 +68,9 @@ condition unconvergeable by arithmetic rather than by coordination — it report
 ## The sweep
 
 ```bash
-.venv/Scripts/python sweep.py --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
-.venv/Scripts/python sweep.py --comm A B C --failure stale --delay 1 --seeds 8
-.venv/Scripts/python sweep.py --demo --comm C --failure byzantine --seed 3
+.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
+.venv/Scripts/python -m swarm.sweep --comm A B C --failure stale --delay 1 --seeds 8
+.venv/Scripts/python -m swarm.sweep --demo --comm C --failure byzantine --seed 3
 ```
 
 Writes `runs.csv` (one row per run) and `summary.csv` (aggregated by failure
@@ -88,7 +88,7 @@ tick budget and `cells_explored` stays comparable.
 
 ## Visualisation
 
-`visualize.py` renders a real `Simulation` by calling `run_tick` and drawing what
+`swarm/visualize.py` renders a real `Simulation` by calling `run_tick` and drawing what
 that produced. It previously advanced the agents itself, which meant the
 animation showed movement with no sensing and no communication, and the links it
 drew were decoration. **It must never advance agents itself**, or the picture
@@ -98,7 +98,7 @@ stops being evidence about the thing under study.
 
 - Run from the repository root; modules import by bare name.
 - Never report a result from one run. Run variance is enormous; that is what
-  `sweep.py` is for.
+  `swarm/sweep.py` is for.
 - A run that exits without an exception has demonstrated nothing. Check that the
   non-trivial outcome occurred and that conditions actually differ.
 
@@ -108,5 +108,5 @@ stops being evidence about the thing under study.
   model instead of agents reading each other's attributes.
 - Arrival switched from self-reported reading to true geodesic distance.
 - Convergence denominator switched to active agents.
-- `sweep.py` and its CSV output created; fault magnitude parameters exposed.
-- `visualize.py` rewired to drive the real simulation loop.
+- `swarm/sweep.py` and its CSV output created; fault magnitude parameters exposed.
+- `swarm/visualize.py` rewired to drive the real simulation loop.

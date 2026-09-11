@@ -101,7 +101,7 @@ already as destructive as five (`A` 38% at delay 1, 30% at delay 5). It is not
 about how old the information is. It is about whether corrections can ever
 overtake the claims they correct.
 
-The result is locked in `test_swarm.py` as
+The result is locked in `tests/test_swarm.py` as
 `test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones`.
 
 ## What this suggests
@@ -118,8 +118,8 @@ unread, because defences are a stated non-goal.
 
 ## Limits on these claims
 
-- **Only 40x40 was swept.** The findings are not yet known to hold at other
-  sizes, and `Simulation`'s own defaults are 50x50.
+- **Swept at 40x40 and 50x50.** Both sizes agree and the effect is stronger at
+  the larger one — see `scale_check.md`. Two points is not a scaling law.
 - **One point per fault magnitude**, except `stale`, where delay 1 and 5 were
   both run. `n_faulty` was fixed at 3 of 12; the point where a swarm's resistance
   to a lie breaks down was not located.

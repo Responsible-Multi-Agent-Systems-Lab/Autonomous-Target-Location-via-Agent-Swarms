@@ -4,7 +4,7 @@
 
 One searcher. Reads its own cell and its immediate neighbours, holds a belief
 about where the best reading is, exchanges claims with peers, and steps one cell
-per tick. `agent.py`.
+per tick. `swarm/agent.py`.
 
 ## What an agent knows
 
@@ -121,7 +121,7 @@ trust their own noses over what they are told.
 
 ## Testing
 
-`test_swarm.py`, the `agent` section: repeated sensing converging on truth,
+`tests/test_swarm.py`, the `agent` section: repeated sensing converging on truth,
 downward belief revision on direct measurement, adoption of a stronger peer
 claim, movement never leaving free cells, and the relay/non-relay emit split.
 

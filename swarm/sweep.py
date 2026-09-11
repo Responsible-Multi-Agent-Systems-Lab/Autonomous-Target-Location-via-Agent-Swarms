@@ -20,8 +20,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List
 
-from failures import MODES as FAILURE_MODES, FailureModel
-from simulation import COMM_MODES, Simulation
+from swarm.failures import MODES as FAILURE_MODES, FailureModel
+from swarm.simulation import COMM_MODES, Simulation
 
 SUMMARY_FIELDS = [
     "comm_mode", "failure", "failure_mode", "seed", "n_agents", "max_ticks",

@@ -123,6 +123,7 @@ visualize.py    live animation of one run
 test_swarm.py   37 tests
 progress/       the write-up, the figure, and what changed
 results/        sweep output
+docs/           literature tables, the proposal, and the original design plan
 docs/archive/   an abandoned earlier direction, kept for reference only
 ```
 

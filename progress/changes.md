@@ -220,5 +220,6 @@ destroys retraction for relayed beliefs but not for first-hand ones.
   exist**, not swept. Whether the findings survive different weights is open.
 - **Only 40x40 was characterised.** `Simulation`'s own defaults are 50x50 and
   have not been swept. No result should be quoted at a size that was not run.
-- **`AGENTS.md` was not updated.** It predates this direction and still describes
-  the old `1/(1+d)` movement rule. The code is now right and the document is not.
+- **The original spec was not rewritten.** `docs/swarm_agent_project_plan.md`
+  still describes the old `1/(1+d)` movement rule and the untuned `decay_rate`.
+  It is kept as design history; the code and `memory/` are what is current.

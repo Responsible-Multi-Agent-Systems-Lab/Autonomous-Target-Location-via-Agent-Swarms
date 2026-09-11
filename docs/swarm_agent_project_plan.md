@@ -1,3 +1,10 @@
+> **Historical design document.** This is the original specification, written
+> before the project was re-aimed at coordination failure. It is kept for design
+> history and is **not** current: the movement rule it specifies (`1/(1+d)`
+> proximity with an optional scalar gradient bonus) is not what the code does,
+> and the `decay_rate` guidance in it produces a field with no usable gradient.
+> For what is actually implemented and why, read `README.md` and `memory/`.
+
 # Swarm Agent Source-Search: Project Plan
 
 ## 1. Project Overview

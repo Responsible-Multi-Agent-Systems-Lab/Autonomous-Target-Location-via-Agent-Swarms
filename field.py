@@ -1,83 +1,89 @@
-"""Scalar field module: generates a geodesic-distance-based heatmap with a hidden source."""
+"""Scalar field module: a geodesic-decay heatmap around a hidden source."""
 
 from __future__ import annotations
 
 import math
 import random
-from typing import Tuple, Dict
+from typing import Dict, Tuple
 
-from grid import Grid, WALL, FREE
+from grid import Grid, Cell
 
 
 class ScalarField:
-    """A geodesic-distance-based scalar field (``"temperature"``) over a grid.
+    """A "temperature" field over the free cells of a grid.
 
-    The field is defined on FREE cells only.  WALL cells have no field value.
-    The perceived heat at a cell decays with geodesic distance from a hidden
-    source cell, plus optional Gaussian sensor noise.
+    The noiseless value at a cell is ``t_max * exp(-geodesic_distance / decay_rate)``.
+    Because the distance is geodesic, walls bend the gradient instead of being
+    ignored. Every reading an agent takes is corrupted by ``N(0, noise_std^2)``.
+
+    ``decay_rate=None`` scales the decay to the grid so that the noiseless
+    gradient stays above the sensor noise over most of the map; a hardcoded
+    small decay makes the field flat and the search unsolvable.
     """
 
-    __slots__ = ("grid", "t_max", "decay_rate", "noise_std", "_source", "_cached_distances")
+    __slots__ = ("grid", "t_max", "decay_rate", "noise_std", "_source", "_rng", "_dist")
 
     def __init__(
         self,
         grid: Grid,
         t_max: float = 100.0,
-        decay_rate: float = 1.0,
+        decay_rate: float | None = None,
         noise_std: float = 2.0,
         seed: int | None = None,
+        source: Cell | None = None,
     ):
         self.grid = grid
         self.t_max = t_max
-        self.decay_rate = decay_rate
+        self.decay_rate = decay_rate if decay_rate is not None else default_decay_rate(grid)
         self.noise_std = noise_std
-        self._cached_distances: Dict[Tuple[int, int], dict[Tuple[int, int], int]] = {}
-
-        # Choose a hidden source cell that is guaranteed to be free
-        free_cells = list(grid.free_cells)
-        self._source = random.Random(seed).choice(free_cells)
-        # Ensure source is not at (0,0) seed just for determinism visibility
-        # The source stays fixed for the entire run
+        self._rng = random.Random(seed)
+        self._source = source if source is not None else self._rng.choice(sorted(grid.free_cells))
+        self._dist: Dict[Cell, int] = grid.bfs_distances(self._source)
 
     @property
-    def source(self) -> Tuple[int, int]:
-        """The hidden source cell coordinates."""
+    def source(self) -> Cell:
+        """The hidden source cell. Agents must never read this; metrics may."""
         return self._source
 
-    # -----------------------------------------------------------------
-    # Distance caching per tick
-    # -----------------------------------------------------------------
-    def _distances_from(self, target: Tuple[int, int]) -> dict[Tuple[int, int], int]:
-        """Return BFS distances from *target* across all free cells, with caching."""
-        if target not in self._cached_distances:
-            self._cached_distances[target] = self.grid.bfs_distances(target)
-        return self._cached_distances[target]
+    def distance_to_source(self, pos: Cell) -> float:
+        """Ground-truth geodesic distance from *pos* to the source."""
+        return self._dist.get(pos, float("inf"))
 
-    # -----------------------------------------------------------------
-    # Field evaluation
-    # -----------------------------------------------------------------
-    def value_at(self, pos: Tuple[int, int], *, noise: bool = True) -> float:
-        """Return the field value at *pos* (with optional sensor noise).
-
-        The value is ``T_max * exp(-dist / decay_rate) + N(0, noise_std^2)``.
-        If *pos* is a wall, returns ``float('-inf')``.
-        """
+    def value_at(self, pos: Cell, *, noise: bool = True) -> float:
+        """Field value at *pos*, with sensor noise by default. Walls read ``-inf``."""
         if pos not in self.grid.free_cells:
             return float("-inf")
-
-        dist_map = self._distances_from(self._source)
-        d = dist_map.get(pos, float("inf"))
-
-        base = self.t_max * math.exp(-d / self.decay_rate)
-
+        base = self.t_max * math.exp(-self._dist.get(pos, float("inf")) / self.decay_rate)
         if noise:
-            base += random.gauss(0.0, self.noise_std)
+            base += self._rng.gauss(0.0, self.noise_std)
         return base
 
-    def value_at_deterministic(self, pos: Tuple[int, int]) -> float:
-        """Return the noiseless field value at *pos*."""
-        if pos not in self.grid.free_cells:
-            return float("-inf")
-        dist_map = self._distances_from(self._source)
-        d = dist_map.get(pos, float("inf"))
-        return self.t_max * math.exp(-d / self.decay_rate)
+    def value_at_deterministic(self, pos: Cell) -> float:
+        """Noiseless field value at *pos*, for rendering and ground-truth checks."""
+        return self.value_at(pos, noise=False)
+
+
+def choose_distant_source(grid: Grid, origin: Cell, rng: random.Random, min_fraction: float = 0.6) -> Cell:
+    """Pick a source cell far from *origin*, so the search is not trivially short.
+
+    Without this the source can spawn beside the swarm start and every condition
+    converges in a couple of ticks, which hides any difference between them.
+    Falls back to the furthest reachable cell if the threshold excludes everything.
+    """
+    distances = grid.bfs_distances(origin)
+    reachable = [c for c, d in distances.items() if d > 0]
+    if not reachable:
+        raise ValueError("Origin has no reachable neighbours.")
+    threshold = max(distances.values()) * min_fraction
+    candidates = sorted(c for c in reachable if distances[c] >= threshold)
+    return rng.choice(candidates) if candidates else max(reachable, key=distances.get)
+
+
+def default_decay_rate(grid: Grid) -> float:
+    """Decay length that keeps the field informative across a grid of this size.
+
+    One third of the longest side: the value at the far corner of an open grid is
+    then ``t_max * exp(-6)``, small but with a gradient that still beats the
+    default sensor noise across most of the map.
+    """
+    return max(grid.width, grid.height) / 3.0

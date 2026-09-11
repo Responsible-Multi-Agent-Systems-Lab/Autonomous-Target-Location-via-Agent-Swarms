@@ -1,157 +1,103 @@
-"""Grid module: generates a 2D grid with walls and validates connectivity."""
+"""Grid module: a 2D grid with walls, connectivity validation and geodesic distances."""
 
 from __future__ import annotations
 
+import random
 from collections import deque
-from typing import Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 WALL = "WALL"
 FREE = "FREE"
+
+_NEIGHBOUR_DELTAS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+_DIAGONAL_DELTAS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
+
+Cell = Tuple[int, int]
+
+
+def _reachable(free: Set[Cell], start: Cell) -> Set[Cell]:
+    """Return every free cell reachable from *start* by 4-connected steps."""
+    visited = {start}
+    queue = deque([start])
+    while queue:
+        cx, cy = queue.popleft()
+        for dx, dy in _NEIGHBOUR_DELTAS:
+            n = (cx + dx, cy + dy)
+            if n in free and n not in visited:
+                visited.add(n)
+                queue.append(n)
+    return visited
 
 
 class Grid:
     """A 2D grid of cells, some of which are walls.
 
-    The grid is stored as a set of wall coordinates; all other cells are free.
-    Connectivity is verified using a breadth-first search so that no free cell
-    becomes isolated.
+    Walls are immutable for the lifetime of the grid, so BFS distance maps are
+    cached per source cell and reused across ticks and agents.
     """
 
-    __slots__ = ("width", "height", "_walls", "_free")
+    __slots__ = ("width", "height", "_walls", "_free", "_dist_cache")
 
-    def __init__(self, width: int, height: int, walls: Set[Tuple[int, int]] | None = None):
+    def __init__(self, width: int, height: int, walls: Set[Cell] | None = None):
         self.width = width
         self.height = height
-        if walls is None:
-            walls = set()
-        self._walls = set(walls)
+        self._walls = set(walls or ())
         self._free = {
             (x, y)
             for x in range(width)
             for y in range(height)
             if (x, y) not in self._walls
         }
-        if not self._is_connected():
+        self._dist_cache: Dict[Cell, Dict[Cell, int]] = {}
+        if not self._free or len(_reachable(self._free, next(iter(self._free)))) != len(self._free):
             raise ValueError("Generated grid is not fully connected.")
 
-    # -----------------------------------------------------------------
-    # Connectivity validation
-    # -----------------------------------------------------------------
-    def _is_connected(self) -> bool:
-        """Return True iff every free cell can reach every other free cell."""
-        if not self._free:
-            return False
-        start = next(iter(self._free))
-        visited = {start}
-        queue = deque([start])
-        neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-        while queue:
-            cx, cy = queue.popleft()
-            for dx, dy in neighbours:
-                nx, ny = cx + dx, cy + dy
-                if (
-                    0 <= nx < self.width
-                    and 0 <= ny < self.height
-                    and (nx, ny) in self._free
-                    and (nx, ny) not in visited
-                ):
-                    visited.add((nx, ny))
-                    queue.append((nx, ny))
-        return len(visited) == len(self._free)
+    def bfs_distances(self, start: Cell) -> Dict[Cell, int]:
+        """Geodesic distance from *start* to every reachable free cell, memoised.
 
-    # -----------------------------------------------------------------
-    # Distance queries (BFS-based geodesic distance)
-    # -----------------------------------------------------------------
-    def bfs_distances(self, start: Tuple[int, int]) -> dict[Tuple[int, int], int]:
-        """Return a dictionary mapping every reachable free cell to its BFS distance from *start*.
-
-        The start cell has distance 0.  Unreachable cells are omitted.
+        The returned dict is the live cache entry — callers must not mutate it.
         """
+        cached = self._dist_cache.get(start)
+        if cached is not None:
+            return cached
         if start not in self._free:
             raise ValueError("Start cell must be a free cell.")
-        dist: dict[Tuple[int, int], int] = {start: 0}
+        dist = {start: 0}
         queue = deque([start])
-        neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
         while queue:
             cx, cy = queue.popleft()
-            for dx, dy in neighbours:
-                nx, ny = cx + dx, cy + dy
-                if (
-                    0 <= nx < self.width
-                    and 0 <= ny < self.height
-                    and (nx, ny) in self._free
-                    and (nx, ny) not in dist
-                ):
-                    dist[(nx, ny)] = dist[(cx, cy)] + 1
-                    queue.append((nx, ny))
+            d = dist[(cx, cy)] + 1
+            for dx, dy in _NEIGHBOUR_DELTAS:
+                n = (cx + dx, cy + dy)
+                if n in self._free and n not in dist:
+                    dist[n] = d
+                    queue.append(n)
+        self._dist_cache[start] = dist
         return dist
 
-    def geodesic_distance(self, a: Tuple[int, int], b: Tuple[int, int]) -> int:
-        """Return the shortest-path distance between two free cells, respecting walls.
-
-        If either cell is unreachable, returns ``float('inf')``.
-        """
+    def geodesic_distance(self, a: Cell, b: Cell) -> float:
+        """Shortest wall-respecting path length between two free cells, else ``inf``."""
         if a not in self._free or b not in self._free:
             return float("inf")
-        dist: dict[Tuple[int, int], int] = {a: 0}
-        queue = deque([a])
-        neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-        while queue:
-            cx, cy = queue.popleft()
-            if (cx, cy) == b:
-                return dist[(cx, cy)]
-            for dx, dy in neighbours:
-                nx, ny = cx + dx, cy + dy
-                if (
-                    0 <= nx < self.width
-                    and 0 <= ny < self.height
-                    and (nx, ny) in self._free
-                    and (nx, ny) not in dist
-                ):
-                    dist[(nx, ny)] = dist[(cx, cy)] + 1
-                    queue.append((nx, ny))
-        return float("inf")
+        return self.bfs_distances(a).get(b, float("inf"))
 
-    # -----------------------------------------------------------------
-    # Neighbour queries (movement)
-    # -----------------------------------------------------------------
-    def neighbours(self, x: int, y: int, *, diagonal: bool = False) -> List[Tuple[int, int]]:
-        """Return all free, in‑bounds neighbours of (x, y).
-
-        By default only the 4 orthogonal directions are returned.
-        Set *diagonal* to ``True`` to include the four diagonal cells.
-        """
-        candidates = [
-            (x + 1, y),
-            (x - 1, y),
-            (x, y + 1),
-            (x, y - 1),
-        ]
-        if diagonal:
-            candidates += [
-                (x + 1, y + 1),
-                (x + 1, y - 1),
-                (x - 1, y + 1),
-                (x - 1, y - 1),
-            ]
-        return [
-            (nx, ny)
-            for nx, ny in candidates
-            if self.in_bounds(nx, ny) and (nx, ny) in self._free
-        ]
+    def neighbours(self, x: int, y: int, *, diagonal: bool = False) -> List[Cell]:
+        """Every free, in-bounds neighbour of (x, y)."""
+        deltas = _NEIGHBOUR_DELTAS + _DIAGONAL_DELTAS if diagonal else _NEIGHBOUR_DELTAS
+        return [(x + dx, y + dy) for dx, dy in deltas if (x + dx, y + dy) in self._free]
 
     def in_bounds(self, x: int, y: int) -> bool:
-        """Return True if (x, y) is within the grid boundaries."""
         return 0 <= x < self.width and 0 <= y < self.height
 
+    def is_free(self, cell: Cell) -> bool:
+        return cell in self._free
+
     @property
-    def walls(self) -> Set[Tuple[int, int]]:
-        """Set of wall coordinates."""
+    def walls(self) -> Set[Cell]:
         return self._walls
 
     @property
-    def free_cells(self) -> Set[Tuple[int, int]]:
-        """Set of free (non-wall) coordinates."""
+    def free_cells(self) -> Set[Cell]:
         return self._free
 
     def __repr__(self) -> str:
@@ -160,51 +106,36 @@ class Grid:
 
 def generate_sparse_walls(
     width: int, height: int, p_wall: float = 0.15, seed: int | None = None
-) -> Set[Tuple[int, int]]:
-    """Generate a set of wall coordinates using independent per-cell probability.
-
-    Each cell becomes a wall independently with probability *p_wall*.
-    The returned set is guaranteed to leave the grid fully connected; if the
-    random generation produces an disconnected grid the function repeats until
-    a valid configuration is found (may take many iterations for high densities).
-    """
-    import random
-
-    if seed is not None:
-        random.seed(seed)
-
-    while True:
+) -> Set[Cell]:
+    """Random per-cell walls, resampled until the free space is fully connected."""
+    rng = random.Random(seed)
+    for _ in range(1000):
         walls = {
             (x, y)
             for x in range(width)
             for y in range(height)
-            if random.random() < p_wall
+            if rng.random() < p_wall
         }
         free = {(x, y) for x in range(width) for y in range(height) if (x, y) not in walls}
-        if _is_connected(width, height, walls, free):
+        if free and len(_reachable(free, next(iter(free)))) == len(free):
             return walls
+    raise ValueError(f"No connected layout found at p_wall={p_wall} after 1000 attempts.")
 
 
-def _is_connected(
-    w: int, h: int, walls: Set[Tuple[int, int]], free: Set[Tuple[int, int]]
-) -> bool:
-    """Check that every free cell is reachable from every other free cell (4-connected)."""
-    if not free:
-        return False
-    start = next(iter(free))
-    visited = {start}
-    queue = deque([start])
-    neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-    while queue:
-        cx, cy = queue.popleft()
-        for dx, dy in neighbours:
-            nx, ny = cx + dx, cy + dy
-            if (
-                0 <= nx < w
-                and 0 <= ny < h
-                and (nx, ny) in free
-                and (nx, ny) not in visited
-            ):
-                visited.add((nx, ny))
-                queue.append((nx, ny))
-    return len(visited) == len(free)
+def line_of_sight(grid: Grid, a: Cell, b: Cell) -> bool:
+    """True if the straight segment a-b crosses no wall cell.
+
+    Walks the dominant axis and tests the cell nearest the segment at each step,
+    endpoints included. Used to decide whether two agents can hear each other.
+    """
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    steps = max(abs(dx), abs(dy))
+    if steps == 0:
+        return grid.is_free(a)
+    for i in range(steps + 1):
+        t = i / steps
+        cell = (round(ax + dx * t), round(ay + dy * t))
+        if not grid.is_free(cell):
+            return False
+    return True

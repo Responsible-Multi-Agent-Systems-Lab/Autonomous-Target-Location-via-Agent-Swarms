@@ -1,128 +1,108 @@
-"""Simulation module: runs the swarm simulation with various communication modes."""
+"""Simulation module: runs a swarm search under a given comm mode and failure mode.
+
+Comparing communication topologies only means something if the same seed produces
+the same map, the same source, the same start and the same faulty agents in every
+condition, so every stochastic component draws from a seed derived here.
+"""
 
 from __future__ import annotations
 
 import csv
 import random
-from typing import List, Dict, Any, Optional
+from dataclasses import dataclass, asdict
+from typing import Any, Dict, List, Optional
 
-from grid import Grid, generate_sparse_walls
-from field import ScalarField
-from agent import Agent
+from agent import Agent, Message
+from failures import FailureModel
+from field import ScalarField, choose_distant_source
+from grid import Grid, Cell, generate_sparse_walls, line_of_sight
+
+COMM_MODES = ("none", "A", "B", "C")
+
+COMM_MODE_DESCRIPTIONS = {
+    "none": "no communication (baseline)",
+    "A": "global blackboard - every agent hears every agent",
+    "B": "local broadcast - own observations only, within radius and line of sight",
+    "C": "gossip - relayed beliefs, within radius and line of sight",
+}
 
 
-# ---------------------------------------------------------------------------
-# Simulation orchestration
-# ---------------------------------------------------------------------------
+@dataclass
+class TickRecord:
+    """One row of the per-tick log."""
+
+    tick: int
+    n_arrived: int
+    n_active: int
+    mean_distance: float
+    min_distance: float
+    belief_error: float
+    n_messages: int
+    cells_explored: int
+
 
 class Simulation:
-    """Runs a swarm of agents on a grid with a hidden source field.
-
-    Supports three communication modes (A: global blackboard, B: local radius,
-    C: gossip propagation) plus a no-communication baseline.
-    """
+    """A swarm of agents searching a scalar field for a hidden source."""
 
     def __init__(
         self,
         grid_width: int = 50,
         grid_height: int = 50,
         wall_density: float = 0.15,
-        comm_radius: float = 5.0,
+        comm_radius: float = 8.0,
         walls_block_comms: bool = True,
         *,
         t_max: float = 100.0,
-        decay_rate: float = 1.0,
+        decay_rate: float | None = None,
         noise_std: float = 2.0,
-        num_agents: int = 10,
-        w: float = 0.3,
-        c1: float = 0.3,
-        c2: float = 0.4,
-        g: float = 0.0,
-        epsilon: float = 0.15,
-        epsilon_decay: float = 1.0,
-        use_gradient_term: bool = False,
+        num_agents: int = 15,
+        w: float = 0.2,
+        c1: float = 0.2,
+        c2: float = 0.5,
+        g: float = 1.0,
+        epsilon: float = 0.2,
+        epsilon_decay: float = 0.995,
         move_connectivity: int = 4,
-        communication_mode: str = "C",  # "A" | "B" | "C" | "none"
+        communication_mode: str = "C",
+        arrival_radius: int = 3,
+        source_distance_fraction: float = 0.6,
+        convergence_fraction: float = 0.8,
+        failure: FailureModel | None = None,
         seed: int | None = None,
-        comm_radius_sq: Optional[float] = None,
     ):
+        if communication_mode not in COMM_MODES:
+            raise ValueError(
+                f"Unknown communication mode {communication_mode!r}; expected one of {COMM_MODES}."
+            )
+
         self.seed = seed
-        if seed is not None:
-            random.seed(seed)
+        self.communication_mode = communication_mode
+        self.comm_radius = comm_radius
+        self.walls_block_comms = walls_block_comms
+        self.arrival_radius = arrival_radius
+        self.convergence_fraction = convergence_fraction
+        self.failure = failure or FailureModel(seed=seed)
 
-        # Grid + walls
-        walls = generate_sparse_walls(
-            grid_width, grid_height, wall_density, seed=seed
-        )
-        self.grid: Grid = Grid(grid_width, grid_height, walls)
+        walls = generate_sparse_walls(grid_width, grid_height, wall_density, seed=seed)
+        self.grid = Grid(grid_width, grid_height, walls)
 
-        # Scalar field with hidden source
-        self.field: ScalarField = ScalarField(
-            grid=self.grid,
+        # Start first, then place the source far from it: a source next to the swarm
+        # makes every condition converge immediately and measure nothing.
+        self.start_cell = min(self.grid.free_cells, key=lambda c: (c[0] + c[1], c))
+        self.field = ScalarField(
+            self.grid,
             t_max=t_max,
             decay_rate=decay_rate,
             noise_std=noise_std,
             seed=seed,
+            source=choose_distant_source(
+                self.grid, self.start_cell, random.Random(seed), source_distance_fraction
+            ),
         )
-
-        # Communication settings
-        self.comm_radius = comm_radius if comm_radius_sq is None else comm_radius_sq ** 0.5
-        self.walls_block_comms = walls_block_comms
-        self.communication_mode = communication_mode
-
-        # Agents
-        self.agents: List[Agent] = self._create_agents(
-            num_agents, w, c1, c2, g, epsilon, epsilon_decay,
-            use_gradient_term, move_connectivity
-        )
-
-        # Metrics logging
-        self.metrics: Dict[str, Any] = {
-            "convergence_tick": None,
-            "convergence_agents": 0,
-            "total_ticks": 0,
-            "arrival_log": [],  # list of (tick, n_arrived)
-            "exploration_cells": set(),
-        }
-
-        # Track per-tick state for analysis
-        self.tick_count = 0
-        self.comm_history: List[Dict[str, Any]] = []
-
-    # -----------------------------------------------------------------
-    # Agent creation
-    # -----------------------------------------------------------------
-    def _create_agents(
-        self,
-        num_agents: int,
-        w: float,
-        c1: float,
-        c2: float,
-        g: float,
-        epsilon: float,
-        epsilon_decay: float,
-        use_gradient_term: bool,
-        move_connectivity: int,
-    ) -> List[Agent]:
-        """Place all agents on (0,0) if free, otherwise nearest free cell to (0,0)."""
-        # Start at (0,0) if free, otherwise find nearest free cell
-        start_cell = (0, 0)
-        if start_cell not in self.grid.free_cells:
-            # BFS cannot start on a wall, so fall back to Manhattan-nearest free cell
-            start_cell = min(self.grid.free_cells, key=lambda c: abs(c[0]) + abs(c[1]))
-
-        # Ensure start cell is not the source
-        if start_cell == self.field.source:
-            # Find another free cell
-            free_cells = list(self.grid.free_cells)
-            free_cells.remove(start_cell)
-            start_cell = free_cells[0] if free_cells else (0, 0)
-
-        agents: List[Agent] = []
-        for i in range(num_agents):
-            agent = Agent(
+        self.agents = [
+            Agent(
                 agent_id=i,
-                start_pos=start_cell,
+                start_pos=self.start_cell,
                 grid=self.grid,
                 w=w,
                 c1=c1,
@@ -130,198 +110,151 @@ class Simulation:
                 g=g,
                 epsilon=epsilon,
                 epsilon_decay=epsilon_decay,
-                use_gradient_term=use_gradient_term,
                 move_connectivity=move_connectivity,
+                seed=None if seed is None else seed * 1000 + i,
             )
-            agents.append(agent)
-        return agents
+            for i in range(num_agents)
+        ]
+        self.failure.assign(self.agents)
 
-    # -----------------------------------------------------------------
-    # Communication helpers
-    # -----------------------------------------------------------------
-    def _communication_range(self) -> float:
-        """Return the communication radius for this simulation."""
-        return self.comm_radius
+        self.tick_count = 0
+        self.log: List[TickRecord] = []
+        self.convergence_tick: Optional[int] = None
 
-    def _agents_in_range(self, agent: Agent) -> List[Agent]:
-        """Return agents within communication range of *agent*.
+    # -- communication -------------------------------------------------
+    def _can_hear(self, listener: Agent, speaker: Agent) -> bool:
+        """Whether *listener* is within radius and line of sight of *speaker*."""
+        dx = listener.position[0] - speaker.position[0]
+        dy = listener.position[1] - speaker.position[1]
+        if dx * dx + dy * dy > self.comm_radius ** 2 + 1e-9:
+            return False
+        return not self.walls_block_comms or line_of_sight(
+            self.grid, listener.position, speaker.position
+        )
 
-        If walls_block_comms is True, we check squared Euclidean distance
-        as a proxy; a more accurate line-of-sight check can be added later.
-        """
-        radius_sq = self.comm_radius ** 2
-        in_range: List[Agent] = []
-        ax, ay = agent.position
-        for other in self.agents:
-            if other is agent:
+    def _exchange(self) -> int:
+        """Run one round of communication. Returns the number of messages delivered."""
+        if self.communication_mode == "none":
+            return 0
+
+        relay = self.communication_mode in ("A", "C")
+        claims = [
+            (a, self.failure.corrupt(a.emit(self.tick_count, relay=relay), self.tick_count))
+            for a in self.agents
+            if a.active
+        ]
+
+        delivered = 0
+        inboxes: Dict[int, List[Message]] = {}
+        for listener in self.agents:
+            if not listener.active:
                 continue
-            bx, by = other.position
-            dx = ax - bx
-            dy = ay - by
-            if dx * dx + dy * dy <= radius_sq + 1e-9:
-                # Optional: line-of-sight check against walls
-                if not self.walls_block_comms or self._line_of_sight((ax, ay), (bx, by), self.grid):
-                    in_range.append(other)
-        return in_range
+            heard = [
+                msg
+                for speaker, msg in claims
+                if speaker is not listener
+                and (self.communication_mode == "A" or self._can_hear(listener, speaker))
+            ]
+            inbox = self.failure.deliver(listener.agent_id, heard, self.tick_count)
+            inboxes[listener.agent_id] = inbox
+            delivered += len(inbox)
 
-    @staticmethod
-    def _line_of_sight(a: Tuple[int, int], b: Tuple[int, int], grid: Grid) -> bool:
-        """Simple line-of-sight check using grid Bresenham — returns True if no wall blocks."""
-        # Implement a basic B Bresenham traversal; if any intermediate cell is a wall, blocked.
-        ax, ay = a
-        bx, by = b
-        steep = abs(by - ay) > abs(bx - ax)
-        if steep:
-            ax, ay = ay, ax
-            bx, by = by, bx
-        if ax > bx:
-            ax, bx = bx, ax
-            ay, by = by, ay
-        dx = bx - ax
-        dy = abs(by - ay)
-        err = dx // 2
-        ystep = 1 if by > ay else -1
-        x = ax
-        for y in range(ay, by, ystep):
-            if steep:
-                if grid.in_bounds(y, x) and (x, y) in grid._walls:
-                    return False
-            else:
-                if grid.in_bounds(x, y) and (x, y) in grid._walls:
-                    return False
-            err -= dy
-            if err < 0:
-                x += 1
-                err += dx
-        return True
+        # Deliver only after every inbox is built, so update order within a tick
+        # is not itself a communication channel.
+        for listener in self.agents:
+            listener.receive(inboxes.get(listener.agent_id, []))
+        return delivered
 
-    # -----------------------------------------------------------------
-    # Communication modes
-    # -----------------------------------------------------------------
-    def _communicate_mode_a(self) -> None:
-        """Mode A: Global blackboard — every agent shares with all peers every tick."""
-        # In Mode A, every agent communicates with every other agent.
-        # The blackboard is implicit: every agent just adopts the best reading
-        # from the entire swarm. Since all agents are peers, we can just
-        # let each agent communicate with a representative subset or all.
-        # For simplicity, we let each agent communicate with all others.
-        for agent in self.agents:
-            peers = [a for a in self.agents if a is not agent]
-            agent.communicate(peers)
-
-    def _communicate_mode_b(self) -> None:
-        """Mode B: Local radius broadcast — agents share only with peers within comm_radius."""
-        for agent in self.agents:
-            peers = self._agents_in_range(agent)
-            agent.communicate(peers)
-
-    def _communicate_mode_c(self) -> None:
-        """Mode C: Gossip propagation of best-known-point on top of Mode B.
-
-        When two agents are in range, each adopts the higher believed_global_best_reading.
-        This allows information to propagate multi-hop across the swarm over successive ticks.
-        """
-        for agent in self.agents:
-            peers = self._agents_in_range(agent)
-            # Mode C: adopt peer's believed_global_best if it's better
-            for peer in peers:
-                if peer.believed_global_best_reading > agent.believed_global_best_reading:
-                    agent.believed_global_best_position = peer.believed_global_best_position
-                    agent.believed_global_best_reading = peer.believed_global_best_reading
-                # Also check peer's personal best in case global hasn't been set well yet
-                if peer.personal_best_reading > agent.believed_global_best_reading:
-                    agent.believed_global_best_position = peer.personal_best_position
-                    agent.believed_global_best_reading = peer.personal_best_reading
-
-    # -----------------------------------------------------------------
-    # Tick loop
-    # -----------------------------------------------------------------
-    def run_tick(self) -> Dict[str, Any]:
-        """Run one simulation tick.
-
-        Order (Section 5.1): Sense → Communicate → Decide & Move.
-        Returns per-tick metrics.
-        """
+    # -- loop ----------------------------------------------------------
+    def run_tick(self) -> TickRecord:
+        """Sense, communicate, then move. One tick."""
         self.tick_count += 1
-        arrived_this_tick = 0
 
-        # --- 1. Sense ---
-        readings: Dict[int, float] = {}
         for agent in self.agents:
-            reading = agent.sense(self.field)
-            readings[agent.agent_id] = reading
-            if agent.has_arrived(self.field.t_max, fraction=0.35):
-                arrived_this_tick += 1
+            agent.active = not self.failure.is_silent(agent, self.tick_count)
 
-        # --- 2. Communicate ---
-        if self.communication_mode == "A":
-            self._communicate_mode_a()
-        elif self.communication_mode == "B":
-            self._communicate_mode_b()
-        elif self.communication_mode == "C":
-            self._communicate_mode_c()
-        # "none" means no communication — believed_global_best stays as-is
-
-        # --- 3. Decide & Move ---
         for agent in self.agents:
-            agent.decide_and_move(self.field)
+            if agent.active:
+                agent.sense(self.field, bias=self.failure.sensor_bias(agent, self.tick_count))
 
-        # --- 4. Track metrics ---
-        n_arrived = sum(1 for a in self.agents if a.has_arrived(self.field.t_max))
-        self.metrics["arrival_log"].append((self.tick_count, n_arrived))
+        n_messages = self._exchange()
 
-        # Track exploration: cells visited by at least one agent
         for agent in self.agents:
-            self.metrics["exploration_cells"].update(agent.visited_cells)
+            if agent.active:
+                agent.decide_and_move(
+                    self.field, bias=self.failure.sensor_bias(agent, self.tick_count)
+                )
 
-        # Check convergence: 90% of agents arrived
-        convergence_threshold = 0.9
-        if self.metrics["convergence_tick"] is None and n_arrived >= convergence_threshold * len(self.agents):
-            self.metrics["convergence_tick"] = self.tick_count
-            self.metrics["convergence_agents"] = n_arrived
+        record = self._measure(n_messages)
+        self.log.append(record)
+        # Convergence is judged against the agents still running. A crashed agent
+        # cannot arrive, so counting it in the denominator would make the silent
+        # failure mode unconvergeable by arithmetic rather than by coordination.
+        if (
+            self.convergence_tick is None
+            and record.n_active > 0
+            and record.n_arrived >= self.convergence_fraction * record.n_active
+        ):
+            self.convergence_tick = self.tick_count
+        return record
 
-        self.metrics["total_ticks"] = self.tick_count
-        self.metrics["convergence_agents"] = n_arrived
-
-        # Communication history (for analysis)
-        comm_info = {
-            "tick": self.tick_count,
-            "mode": self.communication_mode,
-            "n_messages": sum(len(self._agents_in_range(a)) for a in self.agents) // 2,  # avoid double count
-        }
-        if self.walls_block_comms:
-            comm_info["walls_block_comms"] = True
-        self.comm_history.append(comm_info)
-
-        return self.metrics.copy()
-
-    # -----------------------------------------------------------------
-    # Run full simulation
-    # -----------------------------------------------------------------
-    def run(self, max_ticks: int = 500) -> Dict[str, Any]:
-        """Run the simulation until convergence or max_ticks reached."""
+    def run(self, max_ticks: int = 400, stop_on_convergence: bool = True) -> Dict[str, Any]:
         for _ in range(max_ticks):
             self.run_tick()
-            if self.metrics["convergence_tick"] is not None:
+            if stop_on_convergence and self.convergence_tick is not None:
                 break
+        return self.summary(max_ticks)
 
-        # Final metrics
-        self.metrics["convergence_tick"] = self.metrics["convergence_tick"] or max_ticks
-        self.metrics["total_ticks"] = self.tick_count
-        self.metrics["n_agents"] = len(self.agents)
-        self.metrics["grid_width"] = self.grid.width
-        self.metrics["grid_height"] = self.grid.height
-        self.metrics["source"] = self.field.source
+    # -- measurement ---------------------------------------------------
+    # Everything below reads the true source position. Agents never do.
+    def _measure(self, n_messages: int) -> TickRecord:
+        distances = [self.field.distance_to_source(a.position) for a in self.agents]
+        leader = max(self.agents, key=lambda a: a.believed_best_reading)
+        return TickRecord(
+            tick=self.tick_count,
+            n_arrived=sum(1 for d in distances if d <= self.arrival_radius),
+            n_active=sum(1 for a in self.agents if a.active),
+            mean_distance=sum(distances) / len(distances),
+            min_distance=min(distances),
+            belief_error=self.field.distance_to_source(leader.believed_best_position),
+            n_messages=n_messages,
+            cells_explored=len(set().union(*(a.visited_cells for a in self.agents))),
+        )
 
-        return self.metrics.copy()
+    def summary(self, max_ticks: int) -> Dict[str, Any]:
+        """Outcome of the run. ``convergence_tick`` is None when the swarm never converged."""
+        last = self.log[-1]
+        misled = sum(
+            1
+            for a in self.agents
+            if self.field.distance_to_source(a.believed_best_position) > self.arrival_radius
+        )
+        return {
+            "comm_mode": self.communication_mode,
+            "failure": self.failure.label(),
+            "failure_mode": self.failure.mode,
+            "seed": self.seed,
+            "n_agents": len(self.agents),
+            "max_ticks": max_ticks,
+            "convergence_tick": self.convergence_tick,
+            "converged": self.convergence_tick is not None,
+            "ticks_run": self.tick_count,
+            "final_arrived": last.n_arrived,
+            "final_active": last.n_active,
+            "final_mean_distance": round(last.mean_distance, 3),
+            "final_min_distance": last.min_distance,
+            "final_belief_error": last.belief_error,
+            "misled_agents": misled,
+            "cells_explored": last.cells_explored,
+            "total_messages": sum(r.n_messages for r in self.log),
+            "source": self.field.source,
+        }
 
-    # -----------------------------------------------------------------
-    # CSV export for metrics
-    # -----------------------------------------------------------------
+    # -- export --------------------------------------------------------
     def export_metrics_csv(self, filepath: str) -> None:
-        """Write per-tick arrival data to CSV."""
+        """Write the per-tick log to CSV."""
         with open(filepath, "w", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(["tick", "n_arrived"])
-            for tick, n_arrived in self.metrics["arrival_log"]:
-                writer.writerow([tick, n_arrived])
+            writer = csv.DictWriter(f, fieldnames=list(TickRecord.__annotations__))
+            writer.writeheader()
+            for record in self.log:
+                writer.writerow(asdict(record))

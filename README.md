@@ -1,136 +1,145 @@
-# Autonomous Target Location via Agent Swarms
+# Coordination Failure in Multi-Agent Search
 
-A swarm of agents on a walled 2D grid finds a hidden **source** cell — think a fire,
-a gas leak, a heat signature — using nothing but the scalar field value at the cell
-each agent is standing on, plus whatever its neighbours tell it.
+A swarm of agents on a walled 2D grid hunts a hidden **source** cell — think a
+fire, a gas leak, a heat signature — using nothing but the noisy scalar field
+reading at the cells it can touch, plus whatever its peers tell it.
 
-No agent is ever given the source position. No central controller has global vision.
-Convergence has to emerge from three local things: sensing, movement, and gossip.
+No agent is ever given the source position. No central controller has global
+vision. Convergence has to emerge from local sensing, local movement and
+peer-to-peer messages.
 
----
+Communication makes such a swarm roughly three times faster. It also gives one
+agent's error a route into everybody else's belief. **This project measures which
+communication topology buys the most speed for the least exposure**, by injecting
+one fault at a time into a swarm that otherwise works.
 
-## The two mechanics
+![results](progress/results.png)
 
-**Movement — grid-discretised PSO.** Each tick an agent scores its valid neighbour
-cells and steps to the best one:
+## The result in one paragraph
 
-```
-score(n) = w  * momentum(n)                       # continue the last direction
-         + c1 * 1/(1 + geodesic(n, personal_best))
-         + c2 * 1/(1 + geodesic(n, believed_global_best))
-         + g  * gradient_bonus(n)                 # optional, off by default
-```
+The two topologies that relay hearsay — a global blackboard and local gossip —
+are the fastest when healthy and the most fragile when faulted. Delayed messages
+take them from 100% convergence to 30% and 35%; a single lying agent takes them
+to 65% and 70%. The topology that broadcasts **only first-hand observations** is
+untouched by delay (100%), resists the liar best (85%), and is the *fastest* of
+all in the healthy case.
 
-With probability `epsilon` it ignores that entirely and steps randomly, which is what
-keeps the swarm off a noisy local hot spot before any good point has propagated.
+The reason is that relaying a claim separates it from the only agent able to
+falsify it. An agent can correct a cell's reading only by standing on it and
+measuring it, and for that correction to stick it must reach its peers before
+they re-assert the old value. When peers relay hearsay they are all holding
+un-retracted copies, so the correction races its own echo — and any delay at all
+makes it lose permanently. Measured: the swarm's peak claim falls 15 times per
+200 ticks with no delay and **exactly zero times with a one-tick delay**.
 
-Distances are **BFS geodesic, not Euclidean**. That is the point of the walls: a wall
-between an agent and the source bends the field the agent perceives, the same way heat
-would diffuse around an obstacle, and the movement term routes around it instead of
-walking into it.
-
-**Communication — four modes**, selectable with `communication_mode`:
-
-| Mode | What happens |
-|---|---|
-| `none` | Independent walkers. The baseline the whole project is measured against. |
-| `A` | Global blackboard — everyone reads everyone, every tick. Unrealistic; the performance ceiling. |
-| `B` | Local radius broadcast — only peers within `comm_radius`, optionally requiring line of sight through walls. |
-| `C` | Gossip on top of B — agents also relay each other's *believed* global best, so a good reading travels multiple hops over successive ticks without anyone having global range. Default. |
-
----
-
-## The field
-
-```
-field(x, y) = T_max * exp(-geodesic_distance((x,y), source) / decay_rate) + N(0, noise_std)
-```
-
-Walls have no defined value. Noise is resampled per read, so the gradient is never
-perfectly smooth.
-
----
-
-## Layout
-
-| File | Owns |
-|---|---|
-| `grid.py` | Walls, connectivity validation, BFS distance maps, geodesic distance |
-| `field.py` | Hidden source placement, field values, per-read sensor noise |
-| `agent.py` | Per-agent state, sensing, messaging, PSO scoring, movement |
-| `simulation.py` | Orchestration, the four comm modes, metrics, CSV export |
-| `visualize.py` | Live matplotlib animation — heatmap, agents, comm links. Only entry point. |
-| `swarm_agent_project_plan.md` | Full spec. Source of truth for algorithms and parameters. |
-| `AGENTS.md` | Working rules for AI coding agents on this repo |
-| `docs/` | Literature tables and the project proposal |
-| `docs/archive/` | Superseded research direction — see *History* below |
-
-Modules import each other by bare name, so run everything from the repo root.
-
----
+Full write-up with the numbers, the mechanism and the limits: **[`progress/`](progress/)**.
 
 ## Running it
 
+Python 3.11+, `numpy` and `matplotlib`. Everything runs from the repository root.
+
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt   # numpy, matplotlib
+.venv/Scripts/pip install -r requirements.txt
 
-# live animation
-.venv/Scripts/python visualize.py
+.venv/Scripts/python -m pytest test_swarm.py -q       # 37 tests
+.venv/Scripts/python sweep.py --seeds 20 --jobs 8     # the experiment -> results/
+.venv/Scripts/python visualize.py --comm C --failure byzantine --n-faulty 2
 ```
 
-Headless, for metrics:
+`sweep.py --help` and `visualize.py --help` list every knob.
 
-```python
-from simulation import Simulation
+## How it works
 
-sim = Simulation(
-    grid_width=30, grid_height=30,
-    wall_density=0.15,
-    num_agents=8,
-    communication_mode="C",     # "none" | "A" | "B" | "C"
-    comm_radius=5.0,
-    decay_rate=8.0,             # see Known issues
-    seed=3,
-)
-metrics = sim.run(max_ticks=200)
-sim.export_metrics_csv("metrics.csv")
-print(metrics["convergence_tick"], metrics["convergence_agents"])
+### The world
+
+`grid.py` holds walls and 4-connected free space, validated to be fully
+connected, with BFS geodesic distance maps memoised per cell.
+
+`field.py` puts a hidden source somewhere far from the swarm's start and defines
+
+```
+value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std²)
 ```
 
-Every tunable — grid size, wall density, `T_max`, `decay_rate`, `noise_std`,
-`num_agents`, `comm_radius`, `walls_block_comms`, the PSO weights `w`/`c1`/`c2`/`g`,
-`epsilon` and its decay, 4- vs 8-connectivity — is a keyword argument on
-`Simulation.__init__`. `seed` makes walls, source placement and agent RNG reproducible.
+Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold
+and walls visibly bend the gradient. `decay_rate` scales with the grid, which
+creates two regimes on purpose: within ~20 cells an agent can climb the gradient,
+and beyond that it is buried in noise and only communication helps.
 
----
+### The agent
 
-## Known issues
+An agent knows three things and nothing else: noisy readings of its own cell and
+its neighbours, its own history of those readings, and the messages it receives.
 
-- **`decay_rate` defaults to `1.0`, which makes the simulation do nothing.** The field
-  is `T_max*exp(-d/decay_rate)`; at `1.0` the reading is effectively zero more than two
-  cells from the source, so there is no gradient and not one agent arrives, in any mode.
-  Measured (mode C, `max_ticks=200`, `decay_rate=8.0`, 30x30, 8 agents): seeds 2/3/4
-  converge 7, 6 and 8 agents; seed 1 converges none. The default is left alone rather
-  than silently retuned, in case recorded results depend on it.
-- **Convergence does not hold at the plan's default 50x50 grid.** Measured (15 agents,
-  `comm_radius=7`, `max_ticks=500`): `decay_rate` 1.0 and 5.0 arrive zero agents in both
-  mode `none` and mode `C`; `decay_rate=15.0` arrives one agent in mode C and zero in
-  `none`. So raising `decay_rate` is necessary but not sufficient — either the tick
-  budget, `comm_radius`, `epsilon` decay or the PSO weights need tuning at that scale
-  before any mode comparison at 50x50 means anything.
-- **Slow.** `Agent.decide_and_move` runs two full-grid BFS passes per agent per tick.
-  A 30x30 / 8-agent / 200-tick run takes ~10s; 50x50 with 15 agents does not finish
-  quickly. The fix `AGENTS.md` already prescribes — cache one BFS map per unique target
-  per tick and let every agent look up from it — is not implemented yet.
-- No tests, and no CLI for parameter sweeps.
+Each tick it senses, exchanges claims, then scores every free neighbour and steps
+to the best:
 
----
+```
+score(n) =  w  * momentum(n)                  # continuing the previous direction
+         +  c1 * pull_pb * toward_pb(n)       # distance saved toward own best
+         +  c2 * pull_bb * toward_bb(n)       # distance saved toward believed best
+         +  g  * sensed(n)                    # its own noisy reading of n
+```
 
-## History
+`toward_*` is the distance the step *saves*, in {-1, 0, +1}, rather than a
+`1/(1+d)` proximity — the reciprocal form is flat enough at range that sensor
+noise outvotes it. `pull_*` switches the attraction off unless the target is
+elsewhere and meaningfully better, without which an agent is pinned to its own
+starting cell, which is its own first personal best.
 
-This repository was previously aimed at multi-agent **LLM** failure detection and
-recovery routing. That direction was dropped after a literature audit found its four
-claimed contributions already published. The proposal, the SOP, the re-aimed v2 plan
-and the audit itself are preserved in `docs/archive/` for reference. Nothing in the
-code here relates to it.
+Readings are averaged per cell, and measuring a cell you are standing on
+overrules hearsay about it, **downward included**. Without that, beliefs can only
+ratchet up and one lucky noisy reading becomes permanent swarm dogma.
+
+### The four communication modes
+
+| Mode | Who hears it | What is said |
+|---|---|---|
+| `none` | nobody | baseline |
+| `A` | everyone | best claim known, **including hearsay** |
+| `B` | within radius and line of sight | **only own measurements** |
+| `C` | within radius and line of sight | best claim known, **including hearsay** |
+
+`B` and `C` differ by one flag, and that flag turns out to be the whole story.
+
+### The five faults
+
+One per stage of sense → communicate → move, so an effect can be attributed to a
+stage. `silent` (an agent crashes), `biased` (a sensor offset), `byzantine` (an
+inflated broadcast), `stale` (delayed delivery), `lossy` (dropped delivery), plus
+`none` as the control.
+
+## Layout
+
+```
+grid.py         walls, connectivity, memoised geodesic distance, line of sight
+field.py        the hidden source and the scalar field
+agent.py        sensing, belief revision, messages, the movement rule
+failures.py     the fault injection layer
+simulation.py   the tick, the four comm modes, the metrics
+sweep.py        headless experiment runner -> CSV
+visualize.py    live animation of one run
+test_swarm.py   37 tests
+progress/       the write-up, the figure, and what changed
+results/        sweep output
+docs/           literature tables, the proposal, and the original design plan
+docs/archive/   an abandoned earlier direction, kept for reference only
+```
+
+## Reading the metrics
+
+Everything measured reads the true source position; **no agent ever does**.
+
+- `n_arrived` — agents within `arrival_radius` geodesic cells of the source
+- `belief_error` — how far the swarm's strongest claim is from the source
+- `misled_agents` — how many agents end up believing somewhere wrong
+- `cells_explored` — union of cells any agent has visited
+
+Convergence is judged against agents still **active**: a crashed agent cannot
+arrive, so counting it in the denominator would make crash faults unconvergeable
+by arithmetic rather than by coordination.
+
+A seed fixes the walls, the source, the start cell, every agent's RNG and which
+agents are faulty, so conditions are compared **paired by seed**. Comparing across
+seeds measures the map, not the condition.

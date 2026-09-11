@@ -1,33 +1,52 @@
-"""Agent module: discrete-grid PSO-based agents that seek a hidden source."""
+"""Agent module: discrete-grid PSO-style agents that seek a hidden source.
+
+An agent knows only three things: the noisy readings it takes from its own cell
+and the cells adjacent to it, its own history, and the messages it receives. It
+never sees the source position or the global state of the swarm.
+"""
 
 from __future__ import annotations
 
 import random
-from typing import Tuple, List, Optional
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
-from grid import Grid
+from grid import Grid, Cell
+
+
+@dataclass(frozen=True)
+class Message:
+    """A claim broadcast by one agent: "the best reading I know of is X, at P".
+
+    Making the claim an explicit value rather than a direct attribute read is what
+    lets the failure layer corrupt, delay or drop it.
+    """
+
+    sender_id: int
+    position: Cell
+    reading: float
+    tick: int
 
 
 class Agent:
-    """A single agent navigating a grid-based scalar field using PSO-style scoring."""
+    """A single searcher moving one cell per tick over a scalar field."""
 
-    # -----------------------------------------------------------------
-    # Initialization
-    # -----------------------------------------------------------------
     def __init__(
         self,
         agent_id: int,
-        start_pos: Tuple[int, int],
+        start_pos: Cell,
         grid: Grid,
         *,
-        w: float = 0.3,
-        c1: float = 0.3,
-        c2: float = 0.4,
-        g: float = 0.0,
-        epsilon: float = 0.15,
-        epsilon_decay: float = 1.0,
-        use_gradient_term: bool = False,
-        move_connectivity: int = 4,  # 4 or 8
+        w: float = 0.2,
+        c1: float = 0.2,
+        c2: float = 0.5,
+        g: float = 1.0,
+        epsilon: float = 0.2,
+        epsilon_decay: float = 0.995,
+        epsilon_min: float = 0.02,
+        pull_margin: float = 4.0,
+        move_connectivity: int = 4,
+        seed: int | None = None,
     ):
         self.agent_id = agent_id
         self.position = start_pos
@@ -38,147 +57,134 @@ class Agent:
         self.g = g
         self.epsilon = epsilon
         self.epsilon_decay = epsilon_decay
-        self.use_gradient_term = use_gradient_term
+        self.epsilon_min = epsilon_min
+        self.pull_margin = pull_margin
         self.move_connectivity = move_connectivity
+        self.rng = random.Random(seed)
 
-        # Agent state (Section 3.1)
-        self.personal_best_position: Tuple[int, int] = start_pos
+        self.personal_best_position: Cell = start_pos
         self.personal_best_reading: float = float("-inf")
+        self.believed_best_position: Cell = start_pos
+        self.believed_best_reading: float = float("-inf")
 
-        self.believed_global_best_position: Tuple[int, int] = start_pos
-        self.believed_global_best_reading: float = float("-inf")
+        self.last_move_direction: Optional[Tuple[int, int]] = None
+        self.visited_cells: set[Cell] = {start_pos}
+        self.active = True
+        self.last_reading: float = float("-inf")
+        # Running mean per visited cell. A single noisy sample is biased upward
+        # whenever the swarm keeps the maximum over many samples, which inflates
+        # every belief and makes a cold cell look like the source.
+        self._sums: dict[Cell, float] = {}
+        self._counts: dict[Cell, int] = {}
 
-        self.last_move_direction: Optional[Tuple[int, int]] = None  # (dx, dy) from previous move
-        self.visited_cells: List[Tuple[int, int]] = [start_pos]
-        self._prev_position: Tuple[int, int] = start_pos
+    # -- Sense ---------------------------------------------------------
+    def sense(self, field, bias: float = 0.0) -> float:
+        """Read the current cell and update the personal best.
 
-    # -----------------------------------------------------------------
-    # Per-tick behaviour (Section 5.1 order: Sense → Communicate → Decide & Move)
-    # -----------------------------------------------------------------
-    def sense(self, field: "ScalarField") -> float:
-        """Read the field at the agent's current cell and update personal best.
-
-        Returns the reading just obtained.
+        *bias* is an additive sensor miscalibration injected by the failure layer;
+        it is applied to the reading the agent believes, not to the field.
         """
-        reading = field.value_at(self.position, noise=True)
-        if reading > self.personal_best_reading:
-            self.personal_best_reading = reading
+        sample = field.value_at(self.position) + bias
+        self._sums[self.position] = self._sums.get(self.position, 0.0) + sample
+        self._counts[self.position] = self._counts.get(self.position, 0) + 1
+        estimate = self._sums[self.position] / self._counts[self.position]
+
+        self.last_reading = estimate
+
+        # Belief revision: standing on a cell, direct measurement overrules hearsay
+        # about that cell, downward as well as upward. Without this a belief can
+        # only ever ratchet up, so one lucky reading becomes permanent swarm dogma
+        # that nobody is able to retract.
+        if self.personal_best_position == self.position:
+            self.personal_best_reading = estimate
+        elif estimate > self.personal_best_reading:
+            self.personal_best_reading = estimate
             self.personal_best_position = self.position
-        return reading
 
-    def communicate(self, peers: List["Agent"]) -> None:
-        """Exchange believed-global-best with peers and update own belief.
+        if self.believed_best_position == self.position:
+            self.believed_best_reading = estimate
+        elif estimate > self.believed_best_reading:
+            self.believed_best_reading = estimate
+            self.believed_best_position = self.position
 
-        For Mode C (gossip): adopt the highest believed_global_best_reading
-        seen among peers.
+        if self.personal_best_reading > self.believed_best_reading:
+            self.believed_best_reading = self.personal_best_reading
+            self.believed_best_position = self.personal_best_position
+        return estimate
+
+    # -- Communicate ---------------------------------------------------
+    def emit(self, tick: int, *, relay: bool = True) -> Message:
+        """The claim this agent broadcasts this tick.
+
+        With *relay* the agent forwards the best claim it knows of, including
+        things it only heard about, so information travels multi-hop. Without it
+        the agent reports only what it measured itself.
         """
-        for peer in peers:
-            if peer.believed_global_best_reading > self.believed_global_best_reading:
-                self.believed_global_best_position = peer.believed_global_best_position
-                self.believed_global_best_reading = peer.believed_global_best_reading
+        if relay:
+            return Message(self.agent_id, self.believed_best_position, self.believed_best_reading, tick)
+        return Message(self.agent_id, self.personal_best_position, self.personal_best_reading, tick)
 
-    def decide_and_move(self, field: "ScalarField", epsilon: float | None = None) -> None:
-        """Choose the next cell and move there (Sections 5.2–5.4)."""
+    def receive(self, messages: List[Message]) -> None:
+        """Adopt the strongest claim heard, if it beats what this agent believes.
 
-        # Apply exploration term: with probability epsilon, move random
-        eps = epsilon if epsilon is not None else self.epsilon
-        if random.random() < eps:
-            neighbours = self.grid.neighbours(*self.position, diagonal=self.move_connectivity == 8)
-            if not neighbours:
-                return  # stuck, stay put
-            self._prev_position = self.position
-            self.position = random.choice(neighbours)
-            dx = self.position[0] - self._prev_position[0]
-            dy = self.position[1] - self._prev_position[1]
-            self.last_move_direction = (dx, dy)
-            if self.position not in self.visited_cells:
-                self.visited_cells.append(self.position)
-            return
+        An agent has no way to check a claim, so a single inflated reading can
+        capture the belief of everyone that hears it. That is the point.
+        """
+        for msg in messages:
+            if msg.reading > self.believed_best_reading:
+                self.believed_best_reading = msg.reading
+                self.believed_best_position = msg.position
 
-        # --- Score all valid neighbours using PSO-style function (Section 5.2) ---
+    # -- Decide & move -------------------------------------------------
+    def decide_and_move(self, field, bias: float = 0.0) -> None:
+        """Score every reachable neighbour and step onto the best one."""
         neighbours = self.grid.neighbours(*self.position, diagonal=self.move_connectivity == 8)
         if not neighbours:
-            return  # stuck
+            return
 
-        # Precompute BFS distance maps for O(1) per-neighbour lookup
-        pb_dist_map = self.grid.bfs_distances(self.personal_best_position)
-        bgb_dist_map = self.grid.bfs_distances(self.believed_global_best_position)
-
-        # Compute local gradient term if enabled
-        gradient_bonus = 0.0
-        if self.use_gradient_term:
-            # If agents can sense adjacent cells, reward moving toward higher readings
+        if self.rng.random() < self.epsilon:
+            target = self.rng.choice(neighbours)
+        else:
+            pb_dist = self.grid.bfs_distances(self.personal_best_position)
+            bb_dist = self.grid.bfs_distances(self.believed_best_position)
             cx, cy = self.position
-            best_neighbour_reading = float("-inf")
-            for nx, ny in neighbours:
-                r = field.value_at_deterministic((nx, ny))
-                if r > best_neighbour_reading:
-                    best_neighbour_reading = r
-                    best_neighbour_pos = (nx, ny)
-            if best_neighbour_reading > field.value_at_deterministic(self.position):
-                gradient_bonus = 1.0
+            here_pb = pb_dist.get(self.position, 0)
+            here_bb = bb_dist.get(self.position, 0)
+            # Only chase a remembered or reported cell while it is meaningfully
+            # better than where the agent already stands. Without this gate the
+            # agent is pinned to its own starting cell, which is its own first
+            # personal best, and the swarm never leaves the corner.
+            pull_pb = 1.0 if (
+                self.personal_best_position != self.position
+                and self.personal_best_reading > self.last_reading + self.pull_margin
+            ) else 0.0
+            pull_bb = 1.0 if (
+                self.believed_best_position != self.position
+                and self.believed_best_reading > self.last_reading + self.pull_margin
+            ) else 0.0
+            scored = []
+            for n in neighbours:
+                momentum = 1.0 if self.last_move_direction == (n[0] - cx, n[1] - cy) else 0.0
+                # Attraction is the distance this step saves, not 1/(1+d). The
+                # reciprocal form is almost flat once a target is more than a few
+                # cells away, so sensor noise outweighs it and the agent drifts off
+                # a target it is actively trying to reach.
+                toward_pb = pull_pb * (here_pb - pb_dist.get(n, here_pb + 1))
+                toward_bb = pull_bb * (here_bb - bb_dist.get(n, here_bb + 1))
+                # Local sensing: the agent samples the adjacent cell, noise and all.
+                sensed = (field.value_at(n) + bias) / field.t_max
+                score = (
+                    self.w * momentum
+                    + self.c1 * toward_pb
+                    + self.c2 * toward_bb
+                    + self.g * sensed
+                )
+                scored.append((score, n))
+            best = max(s for s, _ in scored)
+            # Random tie-break: iteration order is a direction bias, not a decision.
+            target = self.rng.choice([n for s, n in scored if s == best])
 
-        # Track the best neighbour
-        best_score = float("-inf")
-        best_neighbour: Optional[Tuple[int, int]] = None
-        best_direction: Optional[Tuple[int, int]] = None
-
-        for nx, ny in neighbours:
-            # Momentum term: +1 if continuing in same direction as last move
-            momentum = 0
-            if self.last_move_direction is not None:
-                ldx, ldy = self.last_move_direction
-                # Direction from _prev_position to current position should match
-                # the move direction we took last tick
-                move_dir = (nx - self.position[0], ny - self.position[1])
-                # Actually, last_move_direction is the direction we moved *to get here*.
-                # To continue in the same direction, the next step should have the same delta.
-                # So we check if moving from current position in the same delta would
-                # take us to nx,ny. But nx,ny IS a neighbour of current position.
-                # So we just check if (nx - cx, ny - cy) == (ldx, ldy)
-                cx, cy = self.position
-                if (nx - cx, ny - cy) == (ldx, ldy):
-                    momentum = 1
-
-            # Proximity to personal best
-            d_pb = pb_dist_map.get((nx, ny), float("inf"))
-            prot_pb = 1.0 / (1.0 + d_pb)
-
-            # Proximity to believed global best
-            d_bgb = bgb_dist_map.get((nx, ny), float("inf"))
-            prot_bgb = 1.0 / (1.0 + d_bgb)
-
-            # Local gradient term
-            gradient_term = gradient_bonus if self.use_gradient_term else 0.0
-
-            # PSO scoring function (Section 5.2)
-            score = (
-                self.w * momentum
-                + self.c1 * prot_pb
-                + self.c2 * prot_bgb
-                + self.g * gradient_term
-            )
-
-            if score > best_score:
-                best_score = score
-                best_neighbour = (nx, ny)
-                dx, dy = nx - self.position[0], ny - self.position[1]
-                best_direction = (dx, dy)
-
-        # Execute move
-        self._prev_position = self.position
-        self.position = best_neighbour  # type: ignore[assignment]
-        self.last_move_direction = best_direction  # type: ignore[assignment]
-        if self.position not in self.visited_cells:
-            self.visited_cells.append(self.position)
-
-    # -----------------------------------------------------------------
-    # State inspection
-    # -----------------------------------------------------------------
-    def has_arrived(self, t_max: float, fraction: float = 0.35) -> bool:
-        """Return True if personal best reading is at least *fraction* of T_max.
-        
-        With decay_rate ~3.0 on a ~30x30 grid, this corresponds to being
-        within ~3 geodesic cells of the source.
-        """
-        return self.personal_best_reading >= fraction * t_max
+        self.last_move_direction = (target[0] - self.position[0], target[1] - self.position[1])
+        self.position = target
+        self.visited_cells.add(target)
+        self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)

@@ -1,0 +1,112 @@
+# Experiments — orchestration, metrics and the sweep
+
+## Purpose
+
+Runs conditions and measures them. `simulation.py` is one run; `sweep.py` is the
+grid of runs; `visualize.py` is one run rendered live.
+
+## Location
+
+- `simulation.py` — `Simulation`, `TickRecord`, `COMM_MODES`
+- `sweep.py` — CLI, `run_one`, `summarise`
+- `visualize.py` — `SwarmVisualizer`, CLI
+
+## The tick
+
+`run_tick` is strictly sense → communicate → move.
+
+1. Set `active` on every agent from the failure model.
+2. Every active agent senses its own cell, with any injected sensor bias.
+3. `_exchange`: active agents emit claims, the failure model corrupts them,
+   listeners' inboxes are assembled, the failure model applies delay and loss,
+   and only then is every inbox delivered.
+4. Every active agent scores its neighbours and steps.
+5. Measure.
+
+Inboxes are assembled in full before any delivery. Delivering inside the
+assembly loop would make position in the agent list a communication channel, so
+agent 0 would see a different world from agent 11.
+
+## Communication modes
+
+| Mode | Reach | Content |
+|---|---|---|
+| `none` | — | baseline, no messages |
+| `A` | everyone | relayed belief |
+| `B` | radius + line of sight | **own observations only** |
+| `C` | radius + line of sight | relayed belief |
+
+`B` versus `C` is the load-bearing distinction and is one flag:
+`Agent.emit(relay=...)`. `B` cannot carry a claim past the agents who can hear
+its author; `C` can move it across the swarm hop by hop over successive ticks.
+
+## Metrics
+
+Everything in `_measure` and `summary` reads the true source position. **Agents
+never do.** Arrival used to be judged by an agent's own noisy self-report, which
+is circular — an agent that mis-estimates its reading also mis-reports arrival.
+
+`TickRecord` per tick: `n_arrived`, `n_active`, `mean_distance`, `min_distance`,
+`belief_error`, `n_messages`, `cells_explored`.
+
+`summary` per run adds `convergence_tick`, `converged`, `misled_agents`,
+`total_messages`.
+
+Two of these carry most of the signal:
+
+- **`belief_error`** — geodesic distance from the source to the cell that the
+  agent with the strongest claim believes in. This is the swarm's collective
+  wrongness, and it is what a byzantine or stale fault moves.
+- **`misled_agents`** — how many agents end up believing in a cell more than
+  `arrival_radius` from the source.
+
+**Convergence is judged against agents still active**, not against the roster. A
+crashed agent cannot arrive, so counting it in the denominator made the `silent`
+condition unconvergeable by arithmetic rather than by coordination — it reported
+0/6 across every mode and looked like a dramatic finding.
+
+## The sweep
+
+```bash
+.venv/Scripts/python sweep.py --seeds 20 --jobs 8 --ticks 600 --n-faulty 3
+.venv/Scripts/python sweep.py --comm A B C --failure stale --delay 1 --seeds 8
+.venv/Scripts/python sweep.py --demo --comm C --failure byzantine --seed 3
+```
+
+Writes `runs.csv` (one row per run) and `summary.csv` (aggregated by failure
+mode and comm mode) into `--out`, and prints the summary table.
+
+**The unit of comparison is the seed.** A seed fixes the walls, the source, the
+start cell, every agent's RNG and which agents are faulty. Comparisons are paired
+by seed; comparing across seeds measures the map.
+
+`run_one` is a module-level function taking a plain dict so it can be sent to a
+worker process. `--jobs 8` takes the full 480-run sweep to a couple of minutes.
+
+Runs in a sweep use `stop_on_convergence=False`, so every condition gets the same
+tick budget and `cells_explored` stays comparable.
+
+## Visualisation
+
+`visualize.py` renders a real `Simulation` by calling `run_tick` and drawing what
+that produced. It previously advanced the agents itself, which meant the
+animation showed movement with no sensing and no communication, and the links it
+drew were decoration. **It must never advance agents itself**, or the picture
+stops being evidence about the thing under study.
+
+## Important constraints
+
+- Run from the repository root; modules import by bare name.
+- Never report a result from one run. Run variance is enormous; that is what
+  `sweep.py` is for.
+- A run that exits without an exception has demonstrated nothing. Check that the
+  non-trivial outcome occurred and that conditions actually differ.
+
+## Change history
+
+- Communication rewritten to pass explicit `Message` objects through the failure
+  model instead of agents reading each other's attributes.
+- Arrival switched from self-reported reading to true geodesic distance.
+- Convergence denominator switched to active agents.
+- `sweep.py` and its CSV output created; fault magnitude parameters exposed.
+- `visualize.py` rewired to drive the real simulation loop.

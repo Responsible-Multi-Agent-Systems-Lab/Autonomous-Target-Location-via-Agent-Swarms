@@ -1,0 +1,327 @@
+"""Tests for the swarm search simulation and its failure injection.
+
+Run from the repository root: the modules import each other by bare name.
+
+    .venv/Scripts/python -m pytest test_swarm.py -q
+"""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from agent import Agent, Message
+from failures import FailureModel
+from field import ScalarField, choose_distant_source, default_decay_rate
+from grid import Grid, generate_sparse_walls, line_of_sight
+from simulation import COMM_MODES, Simulation
+
+
+# -- grid ---------------------------------------------------------------
+def test_generated_walls_leave_the_grid_connected():
+    walls = generate_sparse_walls(20, 20, 0.2, seed=7)
+    grid = Grid(20, 20, walls)  # raises if any free cell is cut off
+    assert len(grid.free_cells) + len(grid.walls) == 400
+
+
+def test_disconnected_grid_is_rejected():
+    # A full column of walls splits a 5x5 grid in two.
+    with pytest.raises(ValueError, match="not fully connected"):
+        Grid(5, 5, {(2, y) for y in range(5)})
+
+
+def test_distance_is_geodesic_not_euclidean():
+    # A wall column with a gap at the bottom forces a detour.
+    grid = Grid(5, 5, {(2, y) for y in range(1, 5)})
+    assert grid.geodesic_distance((0, 4), (4, 4)) > 4
+    assert grid.geodesic_distance((0, 4), (4, 4)) == 12
+
+
+def test_unreachable_cells_are_infinitely_far():
+    grid = Grid(3, 3)
+    assert grid.geodesic_distance((0, 0), (5, 5)) == float("inf")
+
+
+def test_bfs_cache_returns_consistent_results():
+    grid = Grid(10, 10, generate_sparse_walls(10, 10, 0.1, seed=3))
+    start = min(grid.free_cells)
+    assert grid.bfs_distances(start) == dict(grid.bfs_distances(start))
+
+
+def test_line_of_sight_blocked_by_a_wall():
+    grid = Grid(5, 5, {(2, 2)})
+    assert line_of_sight(grid, (0, 2), (4, 2)) is False
+    assert line_of_sight(grid, (0, 0), (4, 0)) is True
+
+
+# -- field --------------------------------------------------------------
+def test_field_peaks_at_the_source_and_decays_with_distance():
+    grid = Grid(15, 15)
+    field = ScalarField(grid, seed=1, source=(7, 7), noise_std=0.0)
+    assert field.value_at_deterministic((7, 7)) == pytest.approx(field.t_max)
+    near = field.value_at_deterministic((7, 9))
+    far = field.value_at_deterministic((7, 13))
+    assert field.t_max > near > far > 0
+
+
+def test_field_follows_the_geodesic_so_walls_bend_the_gradient():
+    # (0,0) and (4,0) are equally far from the source in Euclidean terms, but a
+    # wall makes one of them a long way around.
+    grid = Grid(5, 5, {(1, y) for y in range(1, 5)})
+    field = ScalarField(grid, seed=1, source=(0, 0), noise_std=0.0, decay_rate=3.0)
+    assert grid.geodesic_distance((0, 0), (2, 4)) > math.dist((0, 0), (2, 4))
+    assert field.value_at_deterministic((2, 4)) < field.value_at_deterministic((0, 4))
+
+
+def test_walls_have_no_field_value():
+    grid = Grid(5, 5, {(2, 2)})
+    field = ScalarField(grid, seed=1, source=(0, 0))
+    assert field.value_at((2, 2)) == float("-inf")
+
+
+def test_same_seed_reproduces_the_same_source():
+    grid = Grid(20, 20, generate_sparse_walls(20, 20, 0.15, seed=5))
+    assert ScalarField(grid, seed=5).source == ScalarField(grid, seed=5).source
+
+
+def test_distant_source_is_actually_distant():
+    import random
+
+    grid = Grid(30, 30)
+    source = choose_distant_source(grid, (0, 0), random.Random(1), min_fraction=0.6)
+    assert grid.geodesic_distance((0, 0), source) >= 0.6 * 58
+
+
+def test_decay_rate_scales_with_the_grid():
+    assert default_decay_rate(Grid(60, 60)) > default_decay_rate(Grid(30, 30))
+
+
+# -- agent --------------------------------------------------------------
+def test_repeated_sensing_averages_towards_the_true_value():
+    grid = Grid(11, 11)
+    field = ScalarField(grid, seed=2, source=(5, 5), noise_std=5.0, decay_rate=4.0)
+    agent = Agent(0, (5, 8), grid, seed=1)
+    for _ in range(400):
+        agent.sense(field)
+    truth = field.value_at_deterministic((5, 8))
+    assert abs(agent.last_reading - truth) < 1.0
+
+
+def test_agent_revises_a_belief_downward_when_it_measures_the_cell_itself():
+    grid = Grid(11, 11)
+    field = ScalarField(grid, seed=2, source=(10, 10), noise_std=0.0, decay_rate=3.0)
+    agent = Agent(0, (0, 0), grid, seed=1)
+    agent.receive([Message(sender_id=9, position=(0, 0), reading=999.0, tick=1)])
+    assert agent.believed_best_reading == 999.0
+    agent.sense(field)
+    assert agent.believed_best_reading < 999.0
+
+
+def test_agent_adopts_a_stronger_claim_from_a_peer():
+    grid = Grid(11, 11)
+    agent = Agent(0, (0, 0), grid, seed=1)
+    agent.receive([Message(sender_id=1, position=(9, 9), reading=80.0, tick=1)])
+    assert agent.believed_best_position == (9, 9)
+    agent.receive([Message(sender_id=2, position=(4, 4), reading=10.0, tick=2)])
+    assert agent.believed_best_position == (9, 9)
+
+
+def test_agent_only_ever_steps_onto_a_free_neighbour():
+    grid = Grid(9, 9, generate_sparse_walls(9, 9, 0.2, seed=4))
+    start = min(grid.free_cells)
+    field = ScalarField(grid, seed=4, source=max(grid.free_cells))
+    agent = Agent(0, start, grid, seed=1)
+    for _ in range(150):
+        previous = agent.position
+        agent.sense(field)
+        agent.decide_and_move(field)
+        assert agent.position in grid.free_cells
+        assert agent.position in grid.neighbours(*previous) or agent.position == previous
+
+
+def test_relay_emits_hearsay_and_non_relay_emits_only_own_measurements():
+    grid = Grid(9, 9)
+    agent = Agent(0, (0, 0), grid, seed=1)
+    agent.receive([Message(sender_id=1, position=(8, 8), reading=90.0, tick=1)])
+    assert agent.emit(2, relay=True).position == (8, 8)
+    assert agent.emit(2, relay=False).position == (0, 0)
+
+
+# -- simulation ---------------------------------------------------------
+def test_same_seed_reproduces_the_whole_run():
+    a = Simulation(20, 20, num_agents=5, communication_mode="B", seed=11).run(max_ticks=60)
+    b = Simulation(20, 20, num_agents=5, communication_mode="B", seed=11).run(max_ticks=60)
+    assert a == b
+
+
+def test_different_seeds_give_different_problems():
+    a = Simulation(20, 20, num_agents=5, seed=11).run(max_ticks=30)
+    b = Simulation(20, 20, num_agents=5, seed=12).run(max_ticks=30)
+    assert a["source"] != b["source"]
+
+
+@pytest.mark.parametrize("mode", COMM_MODES)
+def test_every_comm_mode_runs_and_logs(mode):
+    sim = Simulation(20, 20, num_agents=5, communication_mode=mode, seed=3)
+    sim.run(max_ticks=40, stop_on_convergence=False)
+    assert len(sim.log) == 40
+    assert sim.log[-1].n_messages == 0 if mode == "none" else True
+
+
+def test_unknown_comm_mode_is_rejected():
+    with pytest.raises(ValueError, match="Unknown communication mode"):
+        Simulation(10, 10, communication_mode="Z", seed=1)
+
+
+def test_the_source_never_starts_next_to_the_swarm():
+    sim = Simulation(30, 30, num_agents=4, seed=6)
+    assert sim.field.distance_to_source(sim.start_cell) > 20
+
+
+def test_communication_beats_the_silent_baseline_over_several_seeds():
+    """The headline claim: talking agents converge faster than silent ones."""
+    def median_ticks(mode):
+        results = []
+        for seed in range(1, 6):
+            sim = Simulation(40, 40, num_agents=12, communication_mode=mode, seed=seed)
+            sim.run(max_ticks=600, stop_on_convergence=True)
+            results.append(sim.convergence_tick or 600)
+        return sorted(results)[len(results) // 2]
+
+    assert median_ticks("B") < median_ticks("none")
+
+
+def test_metrics_csv_has_a_row_per_tick(tmp_path):
+    sim = Simulation(15, 15, num_agents=3, seed=2)
+    sim.run(max_ticks=25, stop_on_convergence=False)
+    out = tmp_path / "metrics.csv"
+    sim.export_metrics_csv(str(out))
+    lines = out.read_text().strip().splitlines()
+    assert len(lines) == 26
+    assert lines[0].startswith("tick,n_arrived")
+
+
+# -- failure injection --------------------------------------------------
+def test_unknown_failure_mode_is_rejected():
+    with pytest.raises(ValueError, match="Unknown failure mode"):
+        FailureModel(mode="meltdown")
+
+
+def test_the_same_seed_faults_the_same_agents():
+    agents = [Agent(i, (0, 0), Grid(5, 5), seed=i) for i in range(10)]
+    a = FailureModel(mode="silent", n_faulty=3, seed=9)
+    b = FailureModel(mode="silent", n_faulty=3, seed=9)
+    a.assign(agents)
+    b.assign(agents)
+    assert a.faulty_ids == b.faulty_ids and len(a.faulty_ids) == 3
+
+
+def test_a_silent_agent_stops_moving_at_onset():
+    failure = FailureModel(mode="silent", n_faulty=2, onset_tick=5, seed=1)
+    sim = Simulation(20, 20, num_agents=6, failure=failure, seed=1)
+    for _ in range(4):
+        sim.run_tick()
+    assert all(a.active for a in sim.agents)
+    sim.run_tick()
+    frozen = [a for a in sim.agents if a.agent_id in failure.faulty_ids]
+    assert len(frozen) == 2 and not any(a.active for a in frozen)
+
+    positions = [a.position for a in frozen]
+    for _ in range(20):
+        sim.run_tick()
+    assert [a.position for a in frozen] == positions
+
+
+def test_a_byzantine_agent_inflates_what_it_broadcasts():
+    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=3.0, seed=1)
+    agent = Agent(0, (0, 0), Grid(5, 5), seed=1)
+    failure.assign([agent])
+    honest = Message(sender_id=0, position=(0, 0), reading=10.0, tick=1)
+    assert failure.corrupt(honest, tick=1).reading == 30.0
+
+
+def test_a_byzantine_lie_captures_the_beliefs_of_the_swarm():
+    """A single unverifiable inflated claim should mislead agents that hear it.
+
+    Averaged over seeds rather than checked on one, and given enough ticks for the
+    claim to spread: at tick 40 the swarm is still bunched at the start cell and
+    every condition looks the same.
+    """
+    def belief_error(seed, failure):
+        sim = Simulation(
+            40, 40, num_agents=12, communication_mode="A", failure=failure, seed=seed
+        )
+        return sim.run(max_ticks=150, stop_on_convergence=False)["final_belief_error"]
+
+    seeds = range(1, 5)
+    clean = [belief_error(s, None) for s in seeds]
+    lied_to = [
+        belief_error(s, FailureModel(mode="byzantine", n_faulty=1, inflation=4.0, seed=s))
+        for s in seeds
+    ]
+    assert sum(lied_to) / len(lied_to) > sum(clean) / len(clean)
+    assert all(l >= c for l, c in zip(lied_to, clean))
+
+
+def test_stale_delivery_holds_messages_back_by_the_delay():
+    failure = FailureModel(mode="stale", delay=3, seed=1)
+    failure.assign([Agent(i, (0, 0), Grid(5, 5), seed=i) for i in range(2)])
+    sent = [Message(sender_id=1, position=(1, 1), reading=5.0, tick=t) for t in range(6)]
+    delivered = [failure.deliver(0, [sent[t]], tick=t) for t in range(6)]
+    assert delivered[:3] == [[], [], []]
+    assert delivered[3] == [sent[0]]
+
+
+def test_lossy_delivery_drops_roughly_the_configured_share():
+    failure = FailureModel(mode="lossy", loss_prob=0.5, seed=1)
+    failure.assign([Agent(0, (0, 0), Grid(5, 5), seed=0)])
+    inbox = [Message(sender_id=i, position=(1, 1), reading=1.0, tick=0) for i in range(2000)]
+    kept = len(failure.deliver(0, inbox, tick=0))
+    assert 900 < kept < 1100
+
+
+def test_a_biased_sensor_shifts_only_the_faulty_agent():
+    failure = FailureModel(mode="biased", n_faulty=1, bias=50.0, seed=2)
+    sim = Simulation(20, 20, num_agents=4, failure=failure, seed=2)
+    faulty = next(a for a in sim.agents if a.agent_id in failure.faulty_ids)
+    healthy = next(a for a in sim.agents if a.agent_id not in failure.faulty_ids)
+    sim.run_tick()
+    assert faulty.last_reading > healthy.last_reading + 40
+
+
+def test_the_control_condition_injects_nothing():
+    failure = FailureModel(mode="none", n_faulty=5, seed=1)
+    sim = Simulation(20, 20, num_agents=5, failure=failure, seed=1)
+    sim.run(max_ticks=30, stop_on_convergence=False)
+    assert not failure.faulty_ids
+    assert all(a.active for a in sim.agents)
+
+
+def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones():
+    """Why stale messages break gossip but not local broadcast.
+
+    A relayed belief keeps circulating after its author has measured the cell and
+    lowered its estimate, so a correction has to outrun copies of the claim it is
+    correcting. Delay the delivery by even one tick and the correction always
+    loses: the swarm-wide claim becomes unable to fall at all. Mode B is immune
+    because a claim is only ever asserted by the agent that measured it, so a
+    retraction has no stale copy to compete with.
+    """
+    def retractions(comm, delay):
+        failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
+        sim = Simulation(40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1)
+        falls, previous = 0, float("-inf")
+        for _ in range(150):
+            sim.run_tick()
+            peak = max(a.believed_best_reading for a in sim.agents)
+            falls += peak < previous - 1e-9
+            previous = peak
+        return falls
+
+    for relaying_mode in ("A", "C"):
+        assert retractions(relaying_mode, delay=0) > 0
+        assert retractions(relaying_mode, delay=1) == 0
+
+    assert retractions("B", delay=0) > 0
+    assert retractions("B", delay=1) > 0

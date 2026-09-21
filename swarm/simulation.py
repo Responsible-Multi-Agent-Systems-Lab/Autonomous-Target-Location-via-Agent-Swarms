@@ -19,6 +19,24 @@ from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 
 COMM_MODES = ("none", "A", "B", "C")
 
+
+def scatter_start_positions(grid: Grid, origin: Cell, n: int, spread: int, rng: random.Random) -> List[Cell]:
+    """*n* distinct-where-possible free cells within *spread* geodesic steps of *origin*.
+
+    Agents starting on top of each other search redundantly. If *spread* is too
+    small to hold *n* agents, the closest cells outside it fill the rest rather
+    than repeating one, so a tight grid still spreads agents as far as it can.
+    ``spread <= 0`` means no spread at all: every agent starts at *origin*.
+    """
+    if spread <= 0:
+        return [origin] * n
+    dist = grid.bfs_distances(origin)
+    near = sorted(c for c, d in dist.items() if d <= spread)
+    if len(near) >= n:
+        return rng.sample(near, n)
+    far = sorted((c for c in dist if c not in near), key=lambda c: dist[c])
+    return near + far[: n - len(near)]
+
 COMM_MODE_DESCRIPTIONS = {
     "none": "no communication (baseline)",
     "A": "global blackboard - every agent hears every agent",
@@ -64,6 +82,7 @@ class Simulation:
         epsilon_decay: float = 0.995,
         move_connectivity: int = 4,
         communication_mode: str = "C",
+        start_spread: int = 3,
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
         convergence_fraction: float = 0.8,
@@ -99,10 +118,13 @@ class Simulation:
                 self.grid, self.start_cell, random.Random(seed), source_distance_fraction
             ),
         )
+        start_positions = scatter_start_positions(
+            self.grid, self.start_cell, num_agents, start_spread, random.Random(seed)
+        )
         self.agents = [
             Agent(
                 agent_id=i,
-                start_pos=self.start_cell,
+                start_pos=start_positions[i],
                 grid=self.grid,
                 w=w,
                 c1=c1,

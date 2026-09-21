@@ -179,6 +179,19 @@ def test_the_source_never_starts_next_to_the_swarm():
     assert sim.field.distance_to_source(sim.start_cell) > 20
 
 
+def test_agents_scatter_across_distinct_start_cells():
+    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=4)
+    positions = [a.position for a in sim.agents]
+    assert len(set(positions)) == len(positions)
+    for pos in positions:
+        assert sim.grid.geodesic_distance(sim.start_cell, pos) <= 4
+
+
+def test_zero_spread_keeps_the_old_single_start_behaviour():
+    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=0)
+    assert {a.position for a in sim.agents} == {sim.start_cell}
+
+
 def test_communication_beats_the_silent_baseline_over_several_seeds():
     """The headline claim: talking agents converge faster than silent ones."""
     def median_ticks(mode):
@@ -310,7 +323,9 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
     """
     def retractions(comm, delay):
         failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
-        sim = Simulation(40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1)
+        sim = Simulation(
+            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1, start_spread=0
+        )
         falls, previous = 0, float("-inf")
         for _ in range(150):
             sim.run_tick()

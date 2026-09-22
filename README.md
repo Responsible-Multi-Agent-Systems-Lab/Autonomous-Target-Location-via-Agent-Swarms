@@ -47,8 +47,7 @@ python -m venv .venv
 .venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 
 # agents start scattered across all four corners
-.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 \
-    --agents 12 --corners top-left,top-right,bottom-left,bottom-right
+.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --corners top-left,top-right,bottom-left,bottom-right  
 ```
 
 `python -m swarm.sweep --help` and `python -m swarm.visualize --help` list every knob.

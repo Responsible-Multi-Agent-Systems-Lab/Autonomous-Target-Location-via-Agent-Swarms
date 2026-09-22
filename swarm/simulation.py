@@ -61,6 +61,45 @@ def perimeter_start_positions(grid: Grid, n: int, rng: random.Random) -> List[Ce
         positions.append(cell)
     return positions
 
+_CORNER_KEYS = {
+    "top-left": lambda w, h, x, y: (x + y, x, y),
+    "top-right": lambda w, h, x, y: ((w - 1 - x) + y, x, y),
+    "bottom-left": lambda w, h, x, y: (x + (h - 1 - y), x, y),
+    "bottom-right": lambda w, h, x, y: ((w - 1 - x) + (h - 1 - y), x, y),
+}
+
+
+def corner_start_cell(grid: Grid, corner: str = "bottom-right") -> Cell:
+    """Free cell closest to the requested grid corner.
+
+    *corner* is one of 'top-left', 'top-right', 'bottom-left', 'bottom-right'.
+    Ties are broken lexicographically by (x, y), same as the original
+    top-left-only selection this replaces.
+    """
+    if corner not in _CORNER_KEYS:
+        raise ValueError(f"Unknown corner {corner!r}; expected one of {list(_CORNER_KEYS)}")
+    key_fn = _CORNER_KEYS[corner]
+    return min(grid.free_cells, key=lambda c: key_fn(grid.width, grid.height, c[0], c[1]))
+
+
+def _normalize_corners(corners: str | list[str] | tuple[str, ...]) -> List[str]:
+    """Accept a single corner or an iterable; validate and de-duplicate."""
+    if isinstance(corners, str):
+        corners = [corners]
+    seen: set[str] = set()
+    out: List[str] = []
+    for c in corners:
+        if c not in _CORNER_KEYS:
+            raise ValueError(
+                f"Unknown corner {c!r}; expected one of {list(_CORNER_KEYS)}"
+            )
+        if c not in seen:
+            seen.add(c)
+            out.append(c)
+    if not out:
+        raise ValueError("At least one start corner must be specified.")
+    return out
+
 
 def scatter_start_positions(grid: Grid, origin: Cell, n: int, spread: int, rng: random.Random) -> List[Cell]:
     """*n* distinct-where-possible free cells within *spread* geodesic steps of *origin*.
@@ -78,6 +117,33 @@ def scatter_start_positions(grid: Grid, origin: Cell, n: int, spread: int, rng: 
         return rng.sample(near, n)
     far = sorted((c for c in dist if c not in near), key=lambda c: dist[c])
     return near + far[: n - len(near)]
+
+
+def multi_corner_start_positions(
+    grid: Grid,
+    corners: List[str],
+    n: int,
+    spread: int,
+    rng: random.Random,
+) -> tuple[List[Cell], List[Cell]]:
+    """Split *n* agents across *corners* and scatter each group near its corner.
+
+    Agents are distributed as evenly as possible; when *n* is not divisible by
+    the number of corners, the earliest corners get the extras. Returns
+    ``(start_positions, origins)`` where *origins* holds the corner start cell
+    used by each group, in the same order as *corners*.
+    """
+    origins = [corner_start_cell(grid, c) for c in corners]
+    base, extra = divmod(n, len(origins))
+    positions: List[Cell] = []
+    for i, origin in enumerate(origins):
+        count = base + (1 if i < extra else 0)
+        if count:
+            positions.extend(
+                scatter_start_positions(grid, origin, count, spread, rng)
+            )
+    return positions, origins
+
 
 COMM_MODE_DESCRIPTIONS = {
     "none": "no communication (baseline)",
@@ -125,7 +191,8 @@ class Simulation:
         move_connectivity: int = 4,
         communication_mode: str = "C",
         start_layout: str = "perimeter",
-        start_spread: int = 3,
+        start_spread: int = 8,
+        start_corners: str | list[str] = "bottom-right",
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
         convergence_fraction: float = 0.8,
@@ -157,15 +224,17 @@ class Simulation:
         # next to the swarm makes every condition converge immediately and measure
         # nothing. With agents on the perimeter "far" has to mean far from every
         # start, not far from one reference cell, or a corner lands on the source.
-        self.start_cell = min(self.grid.free_cells, key=lambda c: (c[0] + c[1], c))
+        self.start_corners = _normalize_corners(start_corners)
         if start_layout == "perimeter":
             start_positions = perimeter_start_positions(
                 self.grid, num_agents, random.Random(seed)
             )
+            self.start_cells = perimeter_anchors(self.grid)
         else:
-            start_positions = scatter_start_positions(
-                self.grid, self.start_cell, num_agents, start_spread, random.Random(seed)
+            start_positions, self.start_cells = multi_corner_start_positions(
+                self.grid, self.start_corners, num_agents, start_spread, random.Random(seed)
             )
+        self.start_cell = self.start_cells[0]
         self.start_positions = start_positions
         self.field = ScalarField(
             self.grid,

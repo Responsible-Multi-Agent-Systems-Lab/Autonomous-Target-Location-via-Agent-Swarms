@@ -5,6 +5,13 @@ whatever state that produced. It must never advance agents itself, or the pictur
 stops being evidence about the thing under study.
 
     python visualize.py --comm C --failure byzantine --n-faulty 2 --seed 3
+
+    # spawn groups at all four corners
+    python visualize.py --comm C --agents 16 \
+        --corners top-left,top-right,bottom-left,bottom-right
+
+    # two opposite corners
+    python visualize.py --comm C --agents 12 --corners top-left,bottom-right
 """
 
 from __future__ import annotations
@@ -36,6 +43,16 @@ class SwarmVisualizer:
         self.comm_links = LineCollection([], colors="#00bcd4", alpha=0.45, linewidths=1.0, zorder=2)
         self.ax.add_collection(self.comm_links)
 
+        # Hollow green rings mark every corner the swarm was spawned from,
+        # so the multi-corner layout is visible even after agents move away.
+        for i, cell in enumerate(sim.start_cells):
+            self.ax.scatter(
+                [cell[0]], [cell[1]],
+                s=200, facecolors="none", edgecolors="#00e676",
+                linewidths=2.0, zorder=3,
+                label="start corner" if i == 0 else None,
+            )
+
         self.healthy = self.ax.scatter([], [], s=90, c="#1f77b4", edgecolors="k", zorder=5, label="agent")
         self.faulty = self.ax.scatter([], [], s=110, c="#d62728", marker="X", edgecolors="k", zorder=6, label="faulty agent")
         self.beliefs = self.ax.scatter([], [], s=40, c="k", marker="v", zorder=4, label="believed best")
@@ -55,7 +72,7 @@ class SwarmVisualizer:
         self.ax.legend(loc="lower right", fontsize=8, framealpha=0.9)
         self.ax.set_title(
             f"mode {sim.communication_mode}: {COMM_MODE_DESCRIPTIONS[sim.communication_mode]}\n"
-            f"failure: {sim.failure.label()}",
+            f"failure: {sim.failure.label()}   |   starts: {sim.start_layout if sim.start_layout == 'perimeter' else ', '.join(sim.start_corners)}",
             fontsize=10,
         )
 
@@ -137,7 +154,16 @@ def main(argv: list[str] | None = None) -> int:
         "--start-layout",
         default="perimeter",
         choices=START_LAYOUTS,
-        help="perimeter: agents deploy from corners and edge midpoints; cluster: one shared origin",
+        help="perimeter: agents deploy from corners and edge midpoints; cluster: scatter around --corners",
+    )
+    p.add_argument(
+        "--corners",
+        default="bottom-right",
+        help=(
+            "start corner(s), comma-separated: top-left, top-right, "
+            "bottom-left, bottom-right. e.g. 'top-left,bottom-right' "
+            "or 'top-left,top-right,bottom-left,bottom-right'"
+        ),
     )
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
@@ -154,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.save:
         matplotlib.use("Agg")
 
+    corners = [c.strip() for c in args.corners.split(",") if c.strip()]
+
     sim = Simulation(
         grid_width=args.grid,
         grid_height=args.grid,
@@ -161,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         communication_mode=args.comm,
         comm_radius=args.comm_radius,
         start_layout=args.start_layout,
+        start_corners=corners,
         failure=FailureModel(
             mode=args.failure,
             n_faulty=args.n_faulty,

@@ -111,3 +111,15 @@ Worth saying plainly if asked, rather than claiming a fix that wasn't made.
 .venv/Scripts/python -m swarm.visualize --comm C --failure none --seed 3
 .venv/Scripts/python -m swarm.visualize --comm C --failure none --seed 3 --start-layout cluster
 ```
+
+## 5. Spawn the agents in the corners
+
+```
+.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --corners top-left,top-right,bottom-left,bottom-right
+```
+
+`--agents 12` split across `--corners top-left,top-right,bottom-left,bottom-right` (3
+per corner, scattered with a wall-aware radius). `--comm A` uses the global
+blackboard, `--failure none` runs the healthy control, and `--n-faulty 2` is a
+no-op here because `none` never marks anyone faulty — kept so the exact same
+command also works for the faulted settings.

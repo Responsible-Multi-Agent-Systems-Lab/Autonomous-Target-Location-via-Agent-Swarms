@@ -189,6 +189,15 @@ def test_the_source_never_starts_next_to_the_swarm():
     assert min(sim.field.distance_to_source(c) for c in sim.start_cells) > 10
 
 
+def test_an_explicit_source_overrides_placement_and_must_be_free():
+    sim = Simulation(30, 30, num_agents=4, seed=6)
+    cell = sorted(sim.grid.free_cells)[0]
+    assert Simulation(30, 30, num_agents=4, seed=6, source=cell).field.source == cell
+    wall = next(iter(sim.grid.walls))
+    with pytest.raises(ValueError, match="not a free cell"):
+        Simulation(30, 30, num_agents=4, seed=6, source=wall)
+
+
 def test_agents_scatter_across_distinct_start_cells():
     sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=4)
     positions = [a.position for a in sim.agents]

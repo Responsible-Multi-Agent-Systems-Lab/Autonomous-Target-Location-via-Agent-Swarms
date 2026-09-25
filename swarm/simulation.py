@@ -153,6 +153,7 @@ class Simulation:
         start_corners: str | list[str] | tuple[str, ...] = ALL_CORNERS,
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
+        source: Cell | None = None,
         convergence_fraction: float = 0.8,
         failure: FailureModel | None = None,
         seed: int | None = None,
@@ -183,15 +184,20 @@ class Simulation:
         self.start_cells = corner_origins
         self.start_cell = corner_origins[0]
 
+        if source is None:
+            source = choose_distant_source(
+                self.grid, self.start_cells, random.Random(seed), source_distance_fraction
+            )
+        elif source not in self.grid.free_cells:
+            raise ValueError(f"Source {source!r} is not a free cell.")
+
         self.field = ScalarField(
             self.grid,
             t_max=t_max,
             decay_rate=decay_rate,
             noise_std=noise_std,
             seed=seed,
-            source=choose_distant_source(
-                self.grid, self.start_cells, random.Random(seed), source_distance_fraction
-            ),
+            source=source,
         )
 
         self.agents = [

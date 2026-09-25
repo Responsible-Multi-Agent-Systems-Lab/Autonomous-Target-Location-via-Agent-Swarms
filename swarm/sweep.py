@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
-from swarm.simulation import COMM_MODES, Simulation
+from swarm.simulation import COMM_MODES, START_LAYOUTS, Simulation
 
 SUMMARY_FIELDS = [
     "comm_mode", "failure", "failure_mode", "seed", "n_agents", "max_ticks",
@@ -49,6 +49,7 @@ def run_one(job: Dict[str, Any]) -> Dict[str, Any]:
         num_agents=job["n_agents"],
         communication_mode=job["comm_mode"],
         comm_radius=job["comm_radius"],
+        start_layout=job["start_layout"],
         failure=failure,
         seed=job["seed"],
     )
@@ -64,6 +65,7 @@ def build_jobs(args: argparse.Namespace) -> List[Dict[str, Any]]:
             "grid": args.grid,
             "n_agents": args.agents,
             "comm_radius": args.comm_radius,
+            "start_layout": args.start_layout,
             "max_ticks": args.ticks,
             "n_faulty": args.n_faulty,
             "onset_tick": args.onset,
@@ -139,6 +141,7 @@ def demo(args: argparse.Namespace) -> None:
         num_agents=args.agents,
         communication_mode=args.comm[0],
         comm_radius=args.comm_radius,
+        start_layout=args.start_layout,
         failure=failure,
         seed=args.seed,
     )
@@ -160,6 +163,12 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--grid", type=int, default=40)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
+    p.add_argument(
+        "--start-layout",
+        default="perimeter",
+        choices=START_LAYOUTS,
+        help="perimeter: agents deploy from corners and edge midpoints; cluster: one shared origin",
+    )
     p.add_argument("--ticks", type=int, default=400)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0, help="tick at which the fault starts")

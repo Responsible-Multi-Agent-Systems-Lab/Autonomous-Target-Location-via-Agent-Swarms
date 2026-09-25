@@ -18,6 +18,48 @@ from swarm.field import ScalarField, choose_distant_source
 from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 
 COMM_MODES = ("none", "A", "B", "C")
+START_LAYOUTS = ("perimeter", "cluster")
+
+
+def perimeter_anchors(grid: Grid) -> List[Cell]:
+    """The four corners and the four edge midpoints, each snapped to the nearest free cell.
+
+    An anchor is an ideal deployment point, not a guaranteed free one: a wall can
+    sit on a corner, so the corner is represented by the closest cell the swarm
+    can actually stand on. Duplicates are dropped, which is what collapses the
+    eight anchors on a grid too small to separate them.
+    """
+    w, h = grid.width - 1, grid.height - 1
+    ideal = [(0, 0), (w, 0), (0, h), (w, h), (w // 2, 0), (w // 2, h), (0, h // 2), (w, h // 2)]
+    anchors: List[Cell] = []
+    for px, py in ideal:
+        nearest = min(grid.free_cells, key=lambda c: (abs(c[0] - px) + abs(c[1] - py), c))
+        if nearest not in anchors:
+            anchors.append(nearest)
+    return anchors
+
+
+def perimeter_start_positions(grid: Grid, n: int, rng: random.Random) -> List[Cell]:
+    """*n* distinct free cells grouped around randomly chosen perimeter anchors.
+
+    Agents deploy from the edges of the arena rather than from one cell, so no
+    condition begins with the whole swarm sharing one neighbourhood's readings.
+    Which anchors are used, and in which order agents fill them, is drawn from
+    *rng*, so the layout is part of what the seed fixes. Each agent takes the
+    nearest free cell to its anchor that no earlier agent claimed, which keeps
+    placements distinct and walks around obstacles instead of through them.
+    """
+    anchors = perimeter_anchors(grid)
+    rng.shuffle(anchors)
+    anchors = anchors[:n]
+    taken: set[Cell] = set()
+    positions: List[Cell] = []
+    for i in range(n):
+        dist = grid.bfs_distances(anchors[i % len(anchors)])
+        cell = min((c for c in dist if c not in taken), key=lambda c: (dist[c], c))
+        taken.add(cell)
+        positions.append(cell)
+    return positions
 
 
 def scatter_start_positions(grid: Grid, origin: Cell, n: int, spread: int, rng: random.Random) -> List[Cell]:
@@ -82,6 +124,7 @@ class Simulation:
         epsilon_decay: float = 0.995,
         move_connectivity: int = 4,
         communication_mode: str = "C",
+        start_layout: str = "perimeter",
         start_spread: int = 3,
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
@@ -93,21 +136,37 @@ class Simulation:
             raise ValueError(
                 f"Unknown communication mode {communication_mode!r}; expected one of {COMM_MODES}."
             )
+        if start_layout not in START_LAYOUTS:
+            raise ValueError(
+                f"Unknown start layout {start_layout!r}; expected one of {START_LAYOUTS}."
+            )
 
         self.seed = seed
         self.communication_mode = communication_mode
         self.comm_radius = comm_radius
         self.walls_block_comms = walls_block_comms
         self.arrival_radius = arrival_radius
+        self.start_layout = start_layout
         self.convergence_fraction = convergence_fraction
         self.failure = failure or FailureModel(seed=seed)
 
         walls = generate_sparse_walls(grid_width, grid_height, wall_density, seed=seed)
         self.grid = Grid(grid_width, grid_height, walls)
 
-        # Start first, then place the source far from it: a source next to the swarm
-        # makes every condition converge immediately and measure nothing.
+        # Place the agents first, then the source far from all of them: a source
+        # next to the swarm makes every condition converge immediately and measure
+        # nothing. With agents on the perimeter "far" has to mean far from every
+        # start, not far from one reference cell, or a corner lands on the source.
         self.start_cell = min(self.grid.free_cells, key=lambda c: (c[0] + c[1], c))
+        if start_layout == "perimeter":
+            start_positions = perimeter_start_positions(
+                self.grid, num_agents, random.Random(seed)
+            )
+        else:
+            start_positions = scatter_start_positions(
+                self.grid, self.start_cell, num_agents, start_spread, random.Random(seed)
+            )
+        self.start_positions = start_positions
         self.field = ScalarField(
             self.grid,
             t_max=t_max,
@@ -115,11 +174,8 @@ class Simulation:
             noise_std=noise_std,
             seed=seed,
             source=choose_distant_source(
-                self.grid, self.start_cell, random.Random(seed), source_distance_fraction
+                self.grid, start_positions, random.Random(seed), source_distance_fraction
             ),
-        )
-        start_positions = scatter_start_positions(
-            self.grid, self.start_cell, num_agents, start_spread, random.Random(seed)
         )
         self.agents = [
             Agent(

@@ -70,9 +70,18 @@ where to go — which is the regime where communication is the only thing that
 works, and therefore where the failure modes matter.
 
 `choose_distant_source` places the source at least `min_fraction` of the way
-across the reachable map from the swarm's start cell. Without it the source could
-spawn beside the swarm, every condition converged within a couple of ticks, and
-no difference between conditions was visible.
+across the reachable map from the swarm. Without it the source could spawn beside
+the swarm, every condition converged within a couple of ticks, and no difference
+between conditions was visible.
+
+It takes **every** start cell, not one, and scores a candidate by its distance to
+the *nearest* of them, because one agent next to the source makes a run trivial no
+matter where the rest are. This matters now that agents deploy around the whole
+perimeter: occupying the boundary caps how far any cell can be from all of them.
+Measured at 40x40 with 12 agents over seeds 1-8, the nearest agent starts a median
+of 17.5 cells from the source under the perimeter layout and 55 under the old
+single-origin cluster. The perimeter search is therefore genuinely shorter, and
+convergence ticks are not comparable across the two layouts.
 
 ## Important constraints
 
@@ -88,7 +97,7 @@ no difference between conditions was visible.
 `tests/test_swarm.py`, the `grid` and `field` sections: connectivity enforcement,
 rejection of a split grid, geodesic-not-Euclidean distance, walls bending the
 gradient, cache consistency, line of sight, seed reproducibility, and that the
-source is placed far from the start.
+source is placed far from the start, both from one origin and from a set of them.
 
 ## Change history
 
@@ -96,5 +105,6 @@ source is placed far from the start.
   the duplicate second BFS inside `geodesic_distance` removed.
 - `line_of_sight` consolidated here from two divergent, buggy copies.
 - `decay_rate` default changed from a fixed 1.0 to `max(w, h) / 3`.
-- Source placement constrained to be far from the swarm start.
+- Source placement constrained to be far from the swarm start, then generalised
+  to take every agent's start cell and maximise the distance to the nearest.
 - Field and wall generation moved off global `random` onto seeded generators.

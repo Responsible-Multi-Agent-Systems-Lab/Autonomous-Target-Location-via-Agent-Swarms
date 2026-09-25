@@ -42,7 +42,7 @@ Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest -q                        # 37 tests
+.venv/Scripts/python -m pytest -q                        # 45 tests
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
 .venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 ```
@@ -56,7 +56,8 @@ python -m venv .venv
 `swarm/grid.py` holds walls and 4-connected free space, validated to be fully
 connected, with BFS geodesic distance maps memoised per cell.
 
-`swarm/field.py` puts a hidden source somewhere far from the swarm's start and defines
+`swarm/field.py` puts a hidden source somewhere far from every agent's start cell
+and defines
 
 ```
 value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std²)
@@ -66,6 +67,19 @@ Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold
 and walls visibly bend the gradient. `decay_rate` scales with the grid, which
 creates two regimes on purpose: within ~20 cells an agent can climb the gradient,
 and beyond that it is buried in noise and only communication helps.
+
+### The deployment
+
+Agents do not spawn on one cell. `swarm/simulation.py` places them around the
+perimeter of the arena — the four corners and the four edge midpoints, each
+snapped to the nearest free cell so a wall on a corner costs nothing — and fills
+anchors in a seed-dependent random order, each agent taking the nearest unclaimed
+cell to its anchor. `--start-layout cluster` restores the older behaviour, where
+every agent starts within `start_spread` cells of one origin.
+
+Because the swarm now occupies the whole boundary, "a source far from the start"
+has to mean far from *every* start: the source cell is chosen to maximise the
+distance to the **nearest** agent, not to one reference cell.
 
 ### The agent
 
@@ -142,6 +156,6 @@ Convergence is judged against agents still **active**: a crashed agent cannot
 arrive, so counting it in the denominator would make crash faults unconvergeable
 by arithmetic rather than by coordination.
 
-A seed fixes the walls, the source, the start cell, every agent's RNG and which
-agents are faulty, so conditions are compared **paired by seed**. Comparing across
+A seed fixes the walls, the source, which perimeter anchors the agents deploy
+from, every agent's RNG and which agents are faulty, so conditions are compared **paired by seed**. Comparing across
 seeds measures the map, not the condition.

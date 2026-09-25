@@ -20,7 +20,7 @@ from matplotlib.collections import LineCollection
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.grid import line_of_sight
-from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
+from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, START_LAYOUTS, Simulation
 
 
 class SwarmVisualizer:
@@ -133,6 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--grid", type=int, default=40)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
+    p.add_argument(
+        "--start-layout",
+        default="perimeter",
+        choices=START_LAYOUTS,
+        help="perimeter: agents deploy from corners and edge midpoints; cluster: one shared origin",
+    )
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
     p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
@@ -154,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         num_agents=args.agents,
         communication_mode=args.comm,
         comm_radius=args.comm_radius,
+        start_layout=args.start_layout,
         failure=FailureModel(
             mode=args.failure,
             n_faulty=args.n_faulty,

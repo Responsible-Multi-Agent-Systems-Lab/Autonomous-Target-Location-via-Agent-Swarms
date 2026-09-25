@@ -15,7 +15,7 @@ from swarm.agent import Agent, Message
 from swarm.failures import FailureModel
 from swarm.field import ScalarField, choose_distant_source, default_decay_rate
 from swarm.grid import Grid, generate_sparse_walls, line_of_sight
-from swarm.simulation import COMM_MODES, Simulation
+from swarm.simulation import COMM_MODES, Simulation, perimeter_anchors
 
 
 # -- grid ---------------------------------------------------------------
@@ -89,8 +89,19 @@ def test_distant_source_is_actually_distant():
     import random
 
     grid = Grid(30, 30)
-    source = choose_distant_source(grid, (0, 0), random.Random(1), min_fraction=0.6)
+    source = choose_distant_source(grid, [(0, 0)], random.Random(1), min_fraction=0.6)
     assert grid.geodesic_distance((0, 0), source) >= 0.6 * 58
+
+
+def test_distant_source_keeps_its_distance_from_every_origin():
+    """With agents deployed across the arena the source must be far from all of them."""
+    import random
+
+    grid = Grid(30, 30)
+    origins = [(0, 0), (29, 0), (0, 29), (29, 29)]
+    source = choose_distant_source(grid, origins, random.Random(1), min_fraction=0.6)
+    nearest = min(grid.geodesic_distance(o, source) for o in origins)
+    assert nearest >= 0.6 * 29
 
 
 def test_decay_rate_scales_with_the_grid():
@@ -176,19 +187,61 @@ def test_unknown_comm_mode_is_rejected():
 
 def test_the_source_never_starts_next_to_the_swarm():
     sim = Simulation(30, 30, num_agents=4, seed=6)
-    assert sim.field.distance_to_source(sim.start_cell) > 20
+    assert min(sim.field.distance_to_source(a.position) for a in sim.agents) > 10
 
 
 def test_agents_scatter_across_distinct_start_cells():
-    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=4)
+    sim = Simulation(30, 30, num_agents=10, seed=6, start_layout="cluster", start_spread=4)
     positions = [a.position for a in sim.agents]
     assert len(set(positions)) == len(positions)
     for pos in positions:
         assert sim.grid.geodesic_distance(sim.start_cell, pos) <= 4
 
 
+def test_agents_deploy_from_distinct_perimeter_anchors():
+    sim = Simulation(30, 30, num_agents=8, seed=6)
+    positions = [a.position for a in sim.agents]
+    assert len(set(positions)) == len(positions)
+    anchors = perimeter_anchors(sim.grid)
+    for pos in positions:
+        assert min(sim.grid.geodesic_distance(anchor, pos) for anchor in anchors) <= 3
+    # Every agent on one edge would be "distinct" but not a deployment.
+    assert len({min(anchors, key=lambda a: sim.grid.geodesic_distance(a, p)) for p in positions}) >= 4
+
+
+def test_perimeter_anchors_avoid_walls_and_stay_in_the_corners():
+    grid = Grid(20, 20, walls={(0, 0), (19, 19), (0, 1), (1, 0)})
+    anchors = perimeter_anchors(grid)
+    assert len(anchors) == len(set(anchors)) == 8
+    for anchor in anchors:
+        assert grid.is_free(anchor)
+    corners = [(0, 0), (19, 0), (0, 19), (19, 19)]
+    for corner in corners:
+        nearest = min(anchors, key=lambda a: abs(a[0] - corner[0]) + abs(a[1] - corner[1]))
+        assert abs(nearest[0] - corner[0]) + abs(nearest[1] - corner[1]) <= 2
+
+
+def test_which_anchors_are_used_is_randomised_but_seed_fixed():
+    def starts(seed):
+        return [a.position for a in Simulation(30, 30, num_agents=3, seed=seed).agents]
+
+    assert starts(6) == starts(6)
+    assert any(starts(seed) != starts(6) for seed in (7, 8, 9))
+
+
+def test_unknown_start_layout_is_rejected():
+    with pytest.raises(ValueError, match="Unknown start layout"):
+        Simulation(10, 10, start_layout="corners", seed=1)
+
+
+def test_more_agents_than_anchors_still_get_distinct_cells():
+    sim = Simulation(20, 20, num_agents=20, seed=4)
+    positions = [a.position for a in sim.agents]
+    assert len(set(positions)) == 20
+
+
 def test_zero_spread_keeps_the_old_single_start_behaviour():
-    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=0)
+    sim = Simulation(30, 30, num_agents=10, seed=6, start_layout="cluster", start_spread=0)
     assert {a.position for a in sim.agents} == {sim.start_cell}
 
 
@@ -324,7 +377,14 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
     def retractions(comm, delay):
         failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
         sim = Simulation(
-            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1, start_spread=0
+                40,
+                40,
+                num_agents=12,
+                communication_mode=comm,
+                failure=failure,
+                seed=1,
+                start_layout="cluster",
+                start_spread=0,
         )
         falls, previous = 0, float("-inf")
         for _ in range(150):

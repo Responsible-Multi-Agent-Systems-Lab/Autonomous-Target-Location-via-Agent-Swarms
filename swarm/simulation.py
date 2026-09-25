@@ -172,17 +172,15 @@ class Simulation:
         walls = generate_sparse_walls(grid_width, grid_height, wall_density, seed=seed)
         self.grid = Grid(grid_width, grid_height, walls)
 
-        # Normalise corners first; the first corner is kept as the reference
-        # point for source placement so existing behaviour is preserved.
         self.start_corners = _normalize_corners(start_corners)
 
-        # Start first, then place the source far from it: a source next to the swarm
-        # makes every condition converge immediately and measure nothing.
+        # Start first, then place the source far from every corner: a source next
+        # to any group makes every condition converge immediately and measure nothing.
         start_positions, corner_origins = multi_corner_start_positions(
             self.grid, self.start_corners, num_agents, start_spread, random.Random(seed)
         )
-        self.start_cells = corner_origins          # one per corner, in order
-        self.start_cell = corner_origins[0]        # backward-compatible single ref
+        self.start_cells = corner_origins
+        self.start_cell = corner_origins[0]
 
         self.field = ScalarField(
             self.grid,
@@ -191,7 +189,7 @@ class Simulation:
             noise_std=noise_std,
             seed=seed,
             source=choose_distant_source(
-                self.grid, self.start_cell, random.Random(seed), source_distance_fraction
+                self.grid, self.start_cells, random.Random(seed), source_distance_fraction
             ),
         )
 

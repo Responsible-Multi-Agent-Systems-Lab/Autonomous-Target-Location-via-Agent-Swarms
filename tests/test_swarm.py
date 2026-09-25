@@ -89,8 +89,17 @@ def test_distant_source_is_actually_distant():
     import random
 
     grid = Grid(30, 30)
-    source = choose_distant_source(grid, (0, 0), random.Random(1), min_fraction=0.6)
+    source = choose_distant_source(grid, [(0, 0)], random.Random(1), min_fraction=0.6)
     assert grid.geodesic_distance((0, 0), source) >= 0.6 * 58
+
+
+def test_distant_source_is_far_from_every_origin():
+    import random
+
+    grid = Grid(30, 30)
+    corners = [(0, 0), (29, 0), (0, 29), (29, 29)]
+    source = choose_distant_source(grid, corners, random.Random(1), min_fraction=0.6)
+    assert min(grid.geodesic_distance(c, source) for c in corners) >= 0.6 * 29
 
 
 def test_decay_rate_scales_with_the_grid():

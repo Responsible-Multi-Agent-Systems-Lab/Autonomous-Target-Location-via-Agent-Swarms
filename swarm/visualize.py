@@ -58,6 +58,8 @@ class SwarmVisualizer:
         self.max_ticks = max_ticks
         self.interval = interval
         self.interactive = interactive
+        self.source = None
+        self.dragging = False
         plt.rcParams.update({
             "font.family": "DejaVu Sans", "font.size": 10, "text.color": INK,
             "axes.labelcolor": MUTED, "xtick.color": MUTED, "ytick.color": MUTED,
@@ -84,10 +86,14 @@ class SwarmVisualizer:
         ]
         self._render_tick(None)
         self._render_motion(1.0)
+        if interactive:
+            self.fig.canvas.mpl_connect("button_press_event", self._on_press)
+            self.fig.canvas.mpl_connect("motion_notify_event", self._on_drag)
+            self.fig.canvas.mpl_connect("button_release_event", self._on_release)
 
     # -- state ---------------------------------------------------------
     def _new_sim(self) -> None:
-        sim = self.sim = self.make_sim()
+        sim = self.sim = self.make_sim(self.source)
         self.need = math.ceil(sim.convergence_fraction * len(sim.agents))
         self.found_tick: int | None = None
         # Group membership is read off the start layout: each agent belongs to the
@@ -117,10 +123,51 @@ class SwarmVisualizer:
         self._render_tick(None)
         self._render_motion(1.0)
 
+    # -- dragging the source ------------------------------------------
+    def _cell_under(self, event):
+        return min(self.sim.grid.free_cells, key=lambda c: (c[0] - event.xdata) ** 2 + (c[1] - event.ydata) ** 2)
+
+    def _move_source_marker(self, cell) -> None:
+        self.source_star.set_offsets([cell])
+        self.source_ring.center = cell
+        self.source_label.xy = cell
+
+    def _on_press(self, event) -> None:
+        if event.inaxes is not self.ax or event.button != 1:
+            return
+        sx, sy = self.sim.field.source
+        if (event.xdata - sx) ** 2 + (event.ydata - sy) ** 2 > 2.5 ** 2:
+            return
+        self.dragging = True
+        self._anim.pause()
+
+    def _on_drag(self, event) -> None:
+        if self.dragging and event.inaxes is self.ax:
+            self._move_source_marker(self._cell_under(event))
+            self.fig.canvas.draw_idle()
+
+    def _on_release(self, event) -> None:
+        if not self.dragging:
+            return
+        self.dragging = False
+        if event.inaxes is self.ax:
+            self.source = self._cell_under(event)
+        self._restart(None)
+        self._move_source_marker(self.sim.field.source)
+        self.field_image.set_data(self._field_values())
+        self.ax_dist.set_ylim(0, max(self._group_distances()) * 1.1)
+        # The heatmap and the star are part of the cached blit background, and
+        # that cache is only refreshed when the view changes, which a drag does not do.
+        self._anim._blit_cache.clear()
+        self._anim.resume()
+        self.fig.canvas.draw()
+
     # -- static layers -------------------------------------------------
     def _draw_header(self) -> None:
         self.fig.text(0.03, 0.95, "Swarm search for a hidden source", fontsize=17, weight="bold")
         if self.interactive:
+            self.fig.text(0.855, 0.957, "drag the star to move the source", ha="right", va="center",
+                          fontsize=9.5, color=MUTED)
             self.restart_button = Button(
                 self.fig.add_axes((0.87, 0.935, 0.1, 0.045)), "Restart run", color=GRID, hovercolor=BASELINE
             )
@@ -132,11 +179,8 @@ class SwarmVisualizer:
 
     def _draw_map(self) -> None:
         sim, ax = self.sim, self.ax
-        values = np.full((sim.grid.height, sim.grid.width), np.nan)
-        for (x, y) in sim.grid.free_cells:
-            values[y, x] = sim.field.value_at_deterministic((x, y))
         extent = (-0.5, sim.grid.width - 0.5, sim.grid.height - 0.5, -0.5)
-        ax.imshow(values, origin="upper", cmap=FIELD_CMAP, extent=extent, zorder=0)
+        self.field_image = ax.imshow(self._field_values(), origin="upper", cmap=FIELD_CMAP, extent=extent, zorder=0)
         walls = np.zeros((sim.grid.height, sim.grid.width, 4))
         for (x, y) in sim.grid.walls:
             walls[y, x] = to_rgba(WALL)
@@ -152,10 +196,12 @@ class SwarmVisualizer:
         ax.set_facecolor(SURFACE)
 
         sx, sy = sim.field.source
-        ax.add_patch(Circle((sx, sy), sim.arrival_radius + 0.5, fill=False, ls="--", lw=1.4, ec=INK_2, zorder=3))
-        ax.scatter([sx], [sy], s=420, marker="*", c=SOURCE, edgecolors=SURFACE, linewidths=1.5, zorder=9)
-        ax.annotate("source", (sx, sy), xytext=(0, 16), textcoords="offset points",
-                    ha="center", fontsize=9, color=INK, weight="bold", zorder=9)
+        self.source_ring = Circle((sx, sy), sim.arrival_radius + 0.5, fill=False, ls="--", lw=1.4, ec=INK_2, zorder=3)
+        ax.add_patch(self.source_ring)
+        self.source_star = ax.scatter([sx], [sy], s=420, marker="*", c=SOURCE, edgecolors=SURFACE,
+                                      linewidths=1.5, zorder=9)
+        self.source_label = ax.annotate("source", (sx, sy), xytext=(0, 16), textcoords="offset points",
+                                        ha="center", fontsize=9, color=INK, weight="bold", zorder=9)
 
         for g, (cx, cy) in enumerate(sim.start_cells):
             ax.scatter([cx], [cy], s=380, marker="s", facecolors="none",
@@ -183,6 +229,13 @@ class SwarmVisualizer:
         ]
         ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.01), ncol=5,
                   frameon=False, fontsize=9, handletextpad=0.4, columnspacing=1.2, labelcolor=INK_2)
+
+    def _field_values(self) -> np.ndarray:
+        sim = self.sim
+        values = np.full((sim.grid.height, sim.grid.width), np.nan)
+        for (x, y) in sim.grid.free_cells:
+            values[y, x] = sim.field.value_at_deterministic((x, y))
+        return values
 
     def _draw_status_panel(self) -> None:
         ax = self.ax_status
@@ -391,7 +444,7 @@ def main(argv: list[str] | None = None) -> int:
 
     corners = [c.strip() for c in args.corners.split(",") if c.strip()]
 
-    def make_sim() -> Simulation:
+    def make_sim(source=None) -> Simulation:
         return Simulation(
             grid_width=args.grid,
             grid_height=args.grid,
@@ -410,6 +463,7 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
             ),
             seed=args.seed,
+            source=source,
         )
 
     SwarmVisualizer(make_sim, args.ticks, args.interval, interactive=not args.save).run(save=args.save)

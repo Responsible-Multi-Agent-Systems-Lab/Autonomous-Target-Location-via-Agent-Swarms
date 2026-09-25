@@ -88,77 +88,89 @@ th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bo
 <p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">Swarm search study · 2 / 5</p>
 <aside>The arc in one line: build, find out it does not work, fix it properly, run the actual study, then keep improving how the swarm is deployed and how we watch it. The important moment is the second card. The first version ran without errors and looked plausible, but when we measured it, no agent ever reached the source in any condition. Everything after that is built on the rebuilt core.</aside>
 </section>
-<section id="repair" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
+<section id="repair" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:40px">
 <div style="display:flex; flex-direction:column; gap:16px">
 <p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">Step one</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">First, the simulator had to find the source</h2>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">We first had to fix the simulator because the agents were not finding the source</h2>
 </div>
 <div style="display:flex; gap:56px; align-items:start">
 <table style="flex:1; font-size:26px; color:#41464d">
-<tr><th style="width:50%; color:#14171a">What was wrong</th><th style="width:50%; color:#14171a">What we changed</th></tr>
-<tr><td>The gradient term gave every neighbour the same score</td><td>Each agent reads each neighbouring cell</td></tr>
-<tr><td>Pull toward a target faded to nothing past a few cells</td><td>Pull equals the distance a step saves</td></tr>
-<tr><td>Beliefs kept the luckiest noisy reading forever</td><td>Average repeat readings; measuring a cell overrules hearsay</td></tr>
-<tr><td>The heat field was flat beyond two cells</td><td>Field decay scales with the grid</td></tr>
-<tr><td>The source could spawn beside the swarm</td><td>The source is placed far from the start</td></tr>
+<tr><th style="width:50%; color:#14171a">Problem</th><th style="width:50%; color:#14171a">Fix</th></tr>
+<tr><td>Agents gave the same score to nearby cells</td><td>Let each agent compare nearby cells correctly</td></tr>
+<tr><td>Agents stopped following useful directions</td><td>Reward moves that actually get closer to the source</td></tr>
+<tr><td>One lucky noisy reading could control an agent forever</td><td>Average repeated readings</td></tr>
+<tr><td>The source could appear too close to the starting agents</td><td>Keep the source away from the starting area</td></tr>
 </table>
 <div style="width:440px; display:flex; flex-direction:column; gap:20px; background:#14171a; padding:48px; border-radius:16px">
 <p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Result</p>
 <p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:96px; font-weight:700; line-height:1; color:#f2f0e9">0 → 8/8</p>
-<p style="font-size:26px; line-height:1.4; color:#c9cdd2">From zero arrivals to every one of 8 seeds converging, in all four ways of talking.</p>
+<p style="font-size:26px; line-height:1.4; color:#c9cdd2">Before: 0/8 runs succeeded<br>After: 8/8 runs succeeded</p>
 </div>
 </div>
+<p style="font-size:30px; line-height:1.4; color:#14171a"><b>Once the search itself worked, we could test how communication affects the swarm.</b></p>
 <p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 3 / 5</p>
-<aside>A study of failure needs a control that works. If every condition fails, you cannot say which fault caused what. Each row here blocked convergence on its own. The belief row matters most for what comes next: once agents average readings and trust their own measurement over a rumour, a wrong claim can be retracted, and whether a retraction can spread is exactly what the faults later attack. We also added seeded randomness so a seed reproduces a whole run, and tests for each of these properties.</aside>
+<aside>At the start, the agents never found the source, in any setup. So before studying anything, we had to fix the search. Each row is one thing that was broken and how we fixed it. After the fixes, all 8 test runs found the source, with every way of communicating. Only then could we ask the real question: what happens when communication goes wrong?</aside>
 </section>
 <section id="finding" data-transition="fade" style="background:#14171a; color:#f2f0e9; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
 <div style="display:flex; flex-direction:column; gap:16px">
 <p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#eb6834">Step two · 480 runs</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#f2f0e9">Passing on hearsay is fastest when healthy, and breaks first under faults</h2>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#f2f0e9">Sharing information makes the swarm faster, but bad information can spread</h2>
 </div>
 <div style="display:flex; gap:56px; align-items:start">
-<table style="flex:1; font-size:30px; color:#c9cdd2">
-<tr><th style="width:34%; color:#f2f0e9">Share of seeds converging</th><th style="width:22%; color:#f2f0e9; text-align:right">A · everyone, relays</th><th style="width:22%; color:#f2f0e9; text-align:right">B · nearby, first-hand</th><th style="width:22%; color:#f2f0e9; text-align:right">C · nearby, relays</th></tr>
-<tr><td>No fault</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td></tr>
-<tr><td>One liar (reading ×1.5)</td><td style="text-align:right">65%</td><td style="text-align:right">85%</td><td style="text-align:right">70%</td></tr>
-<tr><td>Messages 5 ticks late</td><td style="text-align:right; color:#eb6834">30%</td><td style="text-align:right">100%</td><td style="text-align:right; color:#eb6834">35%</td></tr>
+<div style="flex:1; display:flex; flex-direction:column; gap:28px">
+<table style="font-size:30px; color:#c9cdd2">
+<tr><th style="width:34%; color:#f2f0e9">Runs that succeeded</th><th style="width:22%; color:#f2f0e9; text-align:right">A · everyone, passes messages on</th><th style="width:22%; color:#f2f0e9; text-align:right">B · nearby, own readings only</th><th style="width:22%; color:#f2f0e9; text-align:right">C · nearby, passes messages on</th></tr>
+<tr><td>No problems</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td></tr>
+<tr><td>One agent gives wrong readings</td><td style="text-align:right">65%</td><td style="text-align:right">85%</td><td style="text-align:right">70%</td></tr>
+<tr><td>Messages arrive 5 ticks late</td><td style="text-align:right; color:#eb6834">30%</td><td style="text-align:right">100%</td><td style="text-align:right; color:#eb6834">35%</td></tr>
 </table>
+<ul style="font-size:26px; line-height:1.4; color:#c9cdd2">
+<li>No problems: all three methods worked.</li>
+<li>One wrong agent: success drops.</li>
+<li>Late messages: methods that pass messages on do much worse.</li>
+</ul>
+</div>
 <div style="width:520px; display:flex; flex-direction:column; gap:20px; padding:40px; border-left:6px solid #eb6834; background:#1e2226">
-<p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Why</p>
-<p style="font-size:28px; line-height:1.4; color:#f2f0e9">A relayed claim outlives its author's correction. With even a one-tick delay, the swarm's best belief under A never falls again: 15 retractions per 200 ticks drop to 0.</p>
-<p style="font-size:24px; line-height:1.4; color:#c9cdd2">First-hand broadcast still retracts 14 times, so B shrugs off the delay.</p>
+<p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Why does this happen?</p>
+<p style="font-size:28px; line-height:1.4; color:#f2f0e9">If an agent passes along a wrong message, other agents may keep trusting it even after the original agent changes its mind.</p>
+<p style="font-size:26px; line-height:1.4; color:#f2f0e9"><b>Direct information is more reliable when messages are delayed.</b></p>
 </div>
 </div>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">20 seeds per cell, 40×40 grid, 12 agents with 3 faulty. Same pattern at 50×50 · 4 / 5</p>
-<aside>This is the headline. Modes A and C forward the best claim they have heard, including things they never measured; B only reports its own readings. Healthy, all three converge. Under a liar or under delay, the relaying modes collapse, and delay is a cliff rather than a slope: one tick of delay is already as bad as five. We first guessed the cause was stale claims being re-adopted; the data said the opposite. Counting retractions gave the real mechanism. At 50×50 the relay modes get worse still, 10% and 5% under delay, while B stays at 100%.</aside>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Each number: 20 runs, 40×40 grid, 12 agents, 3 of them faulty. Same pattern on a 50×50 grid · 4 / 5</p>
+<aside>We tested three ways of sharing information. A and C pass messages on, so news travels far. B only shares what each agent measured itself. With no problems, all three work. When one agent gives wrong readings, success drops for all of them. When messages arrive late, A and C fall to about a third, but B still succeeds every time. The reason: once a wrong message has been passed around, others keep believing it, even after the agent who started it has corrected itself. Late messages make that correction arrive too late to catch up.</aside>
 </section>
 <section id="today" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
 <div style="display:flex; flex-direction:column; gap:16px">
 <p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">Step three · where it stands</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Four corners, and a view you can steer</h2>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Starting in four corners improves the search</h2>
 </div>
 <div style="display:flex; gap:64px; align-items:start">
 <div style="flex:1; display:flex; flex-direction:column; gap:36px">
 <div style="display:flex; flex-direction:column; gap:8px">
-<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">3 → 9 of 10 seeds</p>
-<p style="font-size:24px; line-height:1.4; color:#41464d">converge once a group starts in every corner, against one corner (gossip, 400 ticks).</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">3/10 → 9/10 runs</p>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Single starting area: 3/10 runs succeeded<br>Four starting corners: 9/10 runs succeeded</p>
 </div>
 <div style="display:flex; flex-direction:column; gap:8px">
-<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">A placement bug</p>
-<p style="font-size:24px; line-height:1.4; color:#41464d">The source kept away from the first corner only, and once landed 4 steps from another group. It now keeps away from every corner.</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">A bug we fixed</p>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Earlier, the source was only kept away from one corner. We fixed this so it stays away from all four starting corners.</p>
 </div>
 <div style="display:flex; flex-direction:column; gap:8px">
-<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">A live view</p>
-<p style="font-size:24px; line-height:1.4; color:#41464d">Status banner, per-corner distance chart, restart, and a source you drag anywhere.</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">The dashboard lets us</p>
+<ul style="font-size:24px; line-height:1.4; color:#41464d">
+<li>See where the agents are</li>
+<li>See how far they are from the source</li>
+<li>Restart the simulation</li>
+<li>Move the source</li>
+</ul>
 </div>
 </div>
 <div style="width:900px; display:flex; flex-direction:column; gap:24px">
-<img src="live_view.png" alt="The live view: a dark map with four coloured agent groups converging on the source star, beside a status panel and two charts" style="width:900px; height:516px; object-fit:contain; border-radius:12px">
-<p style="font-size:24px; line-height:1.4; color:#41464d; background:#fbfaf6; padding:20px 28px; border-left:6px solid #b5461b"><b style="color:#14171a">Next:</b> rerun the 480-run fault sweep with four-corner starts. Slide 4's numbers come from single-corner runs.</p>
+<img src="live_view.png" alt="The live view: a dark map with four coloured agent groups moving toward the source star, beside a status panel and two charts" style="width:900px; height:516px; object-fit:contain; border-radius:12px">
+<p style="font-size:24px; line-height:1.4; color:#41464d; background:#fbfaf6; padding:20px 28px; border-left:6px solid #b5461b"><b style="color:#14171a">Next:</b> repeat the 480 tests using the four-corner setup.</p>
 </div>
 </div>
 <p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 5 / 5</p>
-<aside>Starting from one corner, the source was 47 to 71 steps away and most seeds never converged in the time budget. With a group in each corner, some group is always close enough to pick up the gradient, and the others follow through messages, which the per-corner distance chart shows directly. Fixing that exposed a real bug: the source was only kept far from the first corner. The live view is for building intuition, not evidence: every claim still comes from headless sweeps over seeds, and the fault sweep has not yet been rerun with the new starts.</aside>
+<aside>When all agents start in one area, the source can be far away, and only 3 out of 10 runs succeeded. With a group in each corner, one group is usually close enough to find it and the others follow, so 9 out of 10 succeeded. While doing this we found a bug: the source was only kept away from one corner, so it could appear right next to another group. Now it stays away from all four. The dashboard is for watching and explaining runs. The numbers on the previous slide came from the old single-area setup, so the next step is to repeat those 480 tests with four corners.</aside>
 </section>
 <script>
 const fit = () => document.body.style.zoom = Math.min(1, window.innerWidth / 1920);

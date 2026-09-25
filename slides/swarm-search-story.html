@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm Search Story</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+html, body { margin: 0; background: #0b0c0d; }
+section { width: 1920px; height: 1080px; position: relative; box-sizing: border-box; overflow: hidden; margin: 0 auto 24px; }
+section * { margin: 0; box-sizing: border-box; }
+section aside { display: none; }
+table { border-collapse: collapse; }
+th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+</style>
+</head>
+<body>
+<section id="problem" data-transition="fade" style="background:#14171a; color:#f2f0e9; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:grid; grid-template-columns:1fr 600px; gap:96px; align-items:center">
+<div style="display:flex; flex-direction:column; gap:32px">
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#eb6834">Coordination failure in multi-agent search</p>
+<h1 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:72px; font-weight:700; line-height:1.08; color:#f2f0e9">Talking makes a swarm fast. Does it also make it fragile?</h1>
+<p style="font-size:30px; line-height:1.45; color:#c9cdd2">12 agents search a walled 40×40 grid for a hidden source. Each senses only its own noisy cell and messages nearby peers. None is told where the source is.</p>
+<div style="display:flex; flex-direction:column; gap:12px; padding:32px 40px; border-left:6px solid #eb6834; background:#1e2226">
+<p style="font-size:24px; font-weight:600; color:#eb6834; text-transform:uppercase; letter-spacing:2px">The question</p>
+<p style="font-size:30px; line-height:1.4; color:#f2f0e9">A message lets one agent's discovery reach everyone. It also lets one agent's error reach everyone. Which way of talking buys the most speed for the least exposure?</p>
+</div>
+</div>
+<svg aria-label="A walled grid with a glowing source near the centre and a group of agents in each of the four corners" width="600" height="600" viewBox="0 0 600 600">
+<defs><radialGradient id="heat" cx="0.45" cy="0.48" r="0.5"><stop offset="0" stop-color="#eb6834" stop-opacity="0.95"/><stop offset="0.45" stop-color="#7a3418" stop-opacity="0.7"/><stop offset="1" stop-color="#1e2226" stop-opacity="0"/></radialGradient></defs>
+<rect x="0" y="0" width="600" height="600" rx="20" fill="#1e2226"/>
+<rect x="0" y="0" width="600" height="600" rx="20" fill="url(#heat)"/>
+<g fill="#4a4945">
+<rect x="100" y="50" width="50" height="50"/><rect x="150" y="50" width="50" height="50"/><rect x="400" y="100" width="50" height="50"/><rect x="400" y="150" width="50" height="50"/><rect x="50" y="250" width="50" height="50"/><rect x="350" y="300" width="50" height="50"/><rect x="350" y="350" width="50" height="50"/><rect x="150" y="400" width="50" height="50"/><rect x="200" y="400" width="50" height="50"/><rect x="450" y="450" width="50" height="50"/><rect x="500" y="250" width="50" height="50"/><rect x="250" y="150" width="50" height="50"/>
+</g>
+<g stroke="#2c3035" stroke-width="1"><path d="M50 0V600M100 0V600M150 0V600M200 0V600M250 0V600M300 0V600M350 0V600M400 0V600M450 0V600M500 0V600M550 0V600M0 50H600M0 100H600M0 150H600M0 200H600M0 250H600M0 300H600M0 350H600M0 400H600M0 450H600M0 500H600M0 550H600"/></g>
+<circle cx="275" cy="285" r="72" fill="none" stroke="#c9cdd2" stroke-width="3" stroke-dasharray="10 8"/>
+<path d="M275 245 L286 274 L317 275 L293 294 L301 324 L275 307 L249 324 L257 294 L233 275 L264 274 Z" fill="#fab219" stroke="#14171a" stroke-width="3"/>
+<g stroke="#14171a" stroke-width="4">
+<circle cx="45" cy="45" r="15" fill="#3987e5"/><circle cx="95" cy="75" r="15" fill="#3987e5"/><circle cx="55" cy="115" r="15" fill="#3987e5"/>
+<circle cx="555" cy="45" r="15" fill="#199e70"/><circle cx="505" cy="80" r="15" fill="#199e70"/><circle cx="545" cy="120" r="15" fill="#199e70"/>
+<circle cx="45" cy="555" r="15" fill="#9085e9"/><circle cx="100" cy="520" r="15" fill="#9085e9"/><circle cx="60" cy="480" r="15" fill="#9085e9"/>
+<circle cx="555" cy="555" r="15" fill="#d55181"/><circle cx="500" cy="525" r="15" fill="#d55181"/><circle cx="545" cy="480" r="15" fill="#d55181"/>
+</g>
+</svg>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Swarm search study · 1 / 5</p>
+<aside>Set up the problem. The swarm has no map and no GPS to the source: only a noisy local reading and messages from neighbours. Communication should make it faster. The risk is that the same channel lets a single faulty agent mislead everybody. The whole project is about measuring that trade-off, and before we could measure anything we had to build a simulator that actually works.</aside>
+</section>
+<section id="timeline" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:56px">
+<div style="display:flex; flex-direction:column; gap:16px">
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">How it grew</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Four weeks, five stages</h2>
+</div>
+<div style="display:flex; gap:24px">
+<div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #8a9099; border-radius:12px">
+<p style="font-size:24px; font-weight:600; color:#5b6068">Aug 31 – Sep 1</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Build</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Walled grid, hidden heat source, PSO-style agents, four ways to talk, a live view.</p>
+</div>
+<div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #b5461b; border-radius:12px">
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 1</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Diagnose</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Measured it: zero arrivals in every condition. The defaults could never find the source.</p>
+</div>
+<div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #2a6fc4; border-radius:12px">
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 11</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Rebuild and study</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Fixed the search core, added five faults, ran 480 runs, repeated it at 50×50.</p>
+</div>
+<div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #2a6fc4; border-radius:12px">
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 21 – 22</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Spread the starts</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Agents on their own cells, then groups in chosen corners, from a teammate's branch.</p>
+</div>
+<div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #199e70; border-radius:12px">
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 25</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Four corners, live view</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Every corner by default, a source-placement fix, a new view where you can drag the source.</p>
+</div>
+</div>
+<div style="display:flex; gap:64px">
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">36</b> commits</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">3</b> merged pull requests</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">41</b> tests</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">2</b> contributors</p>
+</div>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">Swarm search study · 2 / 5</p>
+<aside>The arc in one line: build, find out it does not work, fix it properly, run the actual study, then keep improving how the swarm is deployed and how we watch it. The important moment is the second card. The first version ran without errors and looked plausible, but when we measured it, no agent ever reached the source in any condition. Everything after that is built on the rebuilt core.</aside>
+</section>
+<section id="repair" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
+<div style="display:flex; flex-direction:column; gap:16px">
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">Step one</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">First, the simulator had to find the source</h2>
+</div>
+<div style="display:flex; gap:56px; align-items:start">
+<table style="flex:1; font-size:26px; color:#41464d">
+<tr><th style="width:50%; color:#14171a">What was wrong</th><th style="width:50%; color:#14171a">What we changed</th></tr>
+<tr><td>The gradient term gave every neighbour the same score</td><td>Each agent reads each neighbouring cell</td></tr>
+<tr><td>Pull toward a target faded to nothing past a few cells</td><td>Pull equals the distance a step saves</td></tr>
+<tr><td>Beliefs kept the luckiest noisy reading forever</td><td>Average repeat readings; measuring a cell overrules hearsay</td></tr>
+<tr><td>The heat field was flat beyond two cells</td><td>Field decay scales with the grid</td></tr>
+<tr><td>The source could spawn beside the swarm</td><td>The source is placed far from the start</td></tr>
+</table>
+<div style="width:440px; display:flex; flex-direction:column; gap:20px; background:#14171a; padding:48px; border-radius:16px">
+<p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Result</p>
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:96px; font-weight:700; line-height:1; color:#f2f0e9">0 → 8/8</p>
+<p style="font-size:26px; line-height:1.4; color:#c9cdd2">From zero arrivals to every one of 8 seeds converging, in all four ways of talking.</p>
+</div>
+</div>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 3 / 5</p>
+<aside>A study of failure needs a control that works. If every condition fails, you cannot say which fault caused what. Each row here blocked convergence on its own. The belief row matters most for what comes next: once agents average readings and trust their own measurement over a rumour, a wrong claim can be retracted, and whether a retraction can spread is exactly what the faults later attack. We also added seeded randomness so a seed reproduces a whole run, and tests for each of these properties.</aside>
+</section>
+<section id="finding" data-transition="fade" style="background:#14171a; color:#f2f0e9; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
+<div style="display:flex; flex-direction:column; gap:16px">
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#eb6834">Step two · 480 runs</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#f2f0e9">Passing on hearsay is fastest when healthy, and breaks first under faults</h2>
+</div>
+<div style="display:flex; gap:56px; align-items:start">
+<table style="flex:1; font-size:30px; color:#c9cdd2">
+<tr><th style="width:34%; color:#f2f0e9">Share of seeds converging</th><th style="width:22%; color:#f2f0e9; text-align:right">A · everyone, relays</th><th style="width:22%; color:#f2f0e9; text-align:right">B · nearby, first-hand</th><th style="width:22%; color:#f2f0e9; text-align:right">C · nearby, relays</th></tr>
+<tr><td>No fault</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td></tr>
+<tr><td>One liar (reading ×1.5)</td><td style="text-align:right">65%</td><td style="text-align:right">85%</td><td style="text-align:right">70%</td></tr>
+<tr><td>Messages 5 ticks late</td><td style="text-align:right; color:#eb6834">30%</td><td style="text-align:right">100%</td><td style="text-align:right; color:#eb6834">35%</td></tr>
+</table>
+<div style="width:520px; display:flex; flex-direction:column; gap:20px; padding:40px; border-left:6px solid #eb6834; background:#1e2226">
+<p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Why</p>
+<p style="font-size:28px; line-height:1.4; color:#f2f0e9">A relayed claim outlives its author's correction. With even a one-tick delay, the swarm's best belief under A never falls again: 15 retractions per 200 ticks drop to 0.</p>
+<p style="font-size:24px; line-height:1.4; color:#c9cdd2">First-hand broadcast still retracts 14 times, so B shrugs off the delay.</p>
+</div>
+</div>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">20 seeds per cell, 40×40 grid, 12 agents with 3 faulty. Same pattern at 50×50 · 4 / 5</p>
+<aside>This is the headline. Modes A and C forward the best claim they have heard, including things they never measured; B only reports its own readings. Healthy, all three converge. Under a liar or under delay, the relaying modes collapse, and delay is a cliff rather than a slope: one tick of delay is already as bad as five. We first guessed the cause was stale claims being re-adopted; the data said the opposite. Counting retractions gave the real mechanism. At 50×50 the relay modes get worse still, 10% and 5% under delay, while B stays at 100%.</aside>
+</section>
+<section id="today" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
+<div style="display:flex; flex-direction:column; gap:16px">
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">Step three · where it stands</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Four corners, and a view you can steer</h2>
+</div>
+<div style="display:flex; gap:64px; align-items:start">
+<div style="flex:1; display:flex; flex-direction:column; gap:36px">
+<div style="display:flex; flex-direction:column; gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">3 → 9 of 10 seeds</p>
+<p style="font-size:24px; line-height:1.4; color:#41464d">converge once a group starts in every corner, against one corner (gossip, 400 ticks).</p>
+</div>
+<div style="display:flex; flex-direction:column; gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">A placement bug</p>
+<p style="font-size:24px; line-height:1.4; color:#41464d">The source kept away from the first corner only, and once landed 4 steps from another group. It now keeps away from every corner.</p>
+</div>
+<div style="display:flex; flex-direction:column; gap:8px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a">A live view</p>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Status banner, per-corner distance chart, restart, and a source you drag anywhere.</p>
+</div>
+</div>
+<div style="width:900px; display:flex; flex-direction:column; gap:24px">
+<img src="live_view.png" alt="The live view: a dark map with four coloured agent groups converging on the source star, beside a status panel and two charts" style="width:900px; height:516px; object-fit:contain; border-radius:12px">
+<p style="font-size:24px; line-height:1.4; color:#41464d; background:#fbfaf6; padding:20px 28px; border-left:6px solid #b5461b"><b style="color:#14171a">Next:</b> rerun the 480-run fault sweep with four-corner starts. Slide 4's numbers come from single-corner runs.</p>
+</div>
+</div>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 5 / 5</p>
+<aside>Starting from one corner, the source was 47 to 71 steps away and most seeds never converged in the time budget. With a group in each corner, some group is always close enough to pick up the gradient, and the others follow through messages, which the per-corner distance chart shows directly. Fixing that exposed a real bug: the source was only kept far from the first corner. The live view is for building intuition, not evidence: every claim still comes from headless sweeps over seeds, and the fault sweep has not yet been rerun with the new starts.</aside>
+</section>
+<script>
+const fit = () => document.body.style.zoom = Math.min(1, window.innerWidth / 1920);
+addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>

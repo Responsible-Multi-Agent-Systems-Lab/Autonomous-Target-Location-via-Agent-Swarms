@@ -90,6 +90,7 @@ class SwarmVisualizer:
             self.fig.canvas.mpl_connect("button_press_event", self._on_press)
             self.fig.canvas.mpl_connect("motion_notify_event", self._on_drag)
             self.fig.canvas.mpl_connect("button_release_event", self._on_release)
+            self.fig.canvas.mpl_connect("close_event", lambda _event: self._anim.event_source.stop())
 
     # -- state ---------------------------------------------------------
     def _new_sim(self) -> None:

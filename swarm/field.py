@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, Sequence
+from typing import Dict, Tuple
 
 from swarm.grid import Grid, Cell
 
@@ -63,23 +63,17 @@ class ScalarField:
         return self.value_at(pos, noise=False)
 
 
-def choose_distant_source(
-    grid: Grid, origins: Sequence[Cell], rng: random.Random, min_fraction: float = 0.6
-) -> Cell:
-    """Pick a source cell far from every cell in *origins*, so the search is not trivially short.
+def choose_distant_source(grid: Grid, origin: Cell, rng: random.Random, min_fraction: float = 0.6) -> Cell:
+    """Pick a source cell far from *origin*, so the search is not trivially short.
 
     Without this the source can spawn beside the swarm start and every condition
-    converges in a couple of ticks, which hides any difference between them. A
-    cell is scored by its distance to the *nearest* origin, because a swarm
-    deployed across the arena only needs one agent near the source to make the
-    run trivial. Falls back to the furthest reachable cell if the threshold
-    excludes everything.
+    converges in a couple of ticks, which hides any difference between them.
+    Falls back to the furthest reachable cell if the threshold excludes everything.
     """
-    per_origin = [grid.bfs_distances(o) for o in origins]
-    distances = {c: min(d[c] for d in per_origin) for c in grid.free_cells}
+    distances = grid.bfs_distances(origin)
     reachable = [c for c, d in distances.items() if d > 0]
     if not reachable:
-        raise ValueError("Origins have no reachable neighbours.")
+        raise ValueError("Origin has no reachable neighbours.")
     threshold = max(distances.values()) * min_fraction
     candidates = sorted(c for c in reachable if distances[c] >= threshold)
     return rng.choice(candidates) if candidates else max(reachable, key=distances.get)

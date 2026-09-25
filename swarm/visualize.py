@@ -27,7 +27,7 @@ from matplotlib.collections import LineCollection
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.grid import line_of_sight
-from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, START_LAYOUTS, Simulation
+from swarm.simulation import COMM_MODES, COMM_MODE_DESCRIPTIONS, Simulation
 
 
 class SwarmVisualizer:
@@ -72,7 +72,7 @@ class SwarmVisualizer:
         self.ax.legend(loc="lower right", fontsize=8, framealpha=0.9)
         self.ax.set_title(
             f"mode {sim.communication_mode}: {COMM_MODE_DESCRIPTIONS[sim.communication_mode]}\n"
-            f"failure: {sim.failure.label()}   |   starts: {sim.start_layout if sim.start_layout == 'perimeter' else ', '.join(sim.start_corners)}",
+            f"failure: {sim.failure.label()}   |   starts: {', '.join(sim.start_corners)}",
             fontsize=10,
         )
 
@@ -151,12 +151,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument(
-        "--start-layout",
-        default="perimeter",
-        choices=START_LAYOUTS,
-        help="perimeter: agents deploy from corners and edge midpoints; cluster: scatter around --corners",
-    )
-    p.add_argument(
         "--corners",
         default="bottom-right",
         help=(
@@ -188,7 +182,6 @@ def main(argv: list[str] | None = None) -> int:
         num_agents=args.agents,
         communication_mode=args.comm,
         comm_radius=args.comm_radius,
-        start_layout=args.start_layout,
         start_corners=corners,
         failure=FailureModel(
             mode=args.failure,

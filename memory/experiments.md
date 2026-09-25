@@ -7,33 +7,9 @@ grid of runs; `swarm/visualize.py` is one run rendered live.
 
 ## Location
 
-- `swarm/simulation.py` — `Simulation`, `TickRecord`, `COMM_MODES`, `START_LAYOUTS`,
-  `perimeter_anchors`, `perimeter_start_positions`, `scatter_start_positions`
+- `swarm/simulation.py` — `Simulation`, `TickRecord`, `COMM_MODES`
 - `swarm/sweep.py` — CLI, `run_one`, `summarise`
 - `swarm/visualize.py` — `SwarmVisualizer`, CLI
-
-## Where the agents start
-
-`start_layout="perimeter"` is the default. `perimeter_anchors` returns the four
-corners and four edge midpoints, each snapped to the nearest free cell, so a wall
-sitting on a corner moves the anchor instead of breaking it; duplicates collapse
-on a grid too small to separate eight anchors. `perimeter_start_positions`
-shuffles the anchors with the run's seeded RNG, keeps the first `n`, and walks
-agents round-robin over them, each taking the nearest free cell no earlier agent
-claimed. Placements are therefore distinct, wall-aware and seed-reproducible.
-
-`start_layout="cluster"` is the older behaviour: `scatter_start_positions` puts
-every agent within `start_spread` geodesic steps of `Simulation.start_cell`, and
-`start_spread=0` collapses that to one shared cell. One test needs the shared
-cell, because it measures message relay and not start-position variance.
-
-`start_spread` applies to `cluster` only. `Simulation.start_cell` survives as the
-cluster origin and as a deterministic reference; it is not where agents start
-under the default layout. `Simulation.start_positions` is the real answer.
-
-Perimeter deployment is not a free speedup to quote against the old tables: it
-both spreads the search and shortens it, since a swarm on the whole boundary is
-necessarily nearer the source than a swarm in one corner.
 
 ## The tick
 
@@ -98,17 +74,13 @@ condition unconvergeable by arithmetic rather than by coordination — it report
 ```
 
 Fault magnitude is exposed on both CLIs: `--inflation`, `--bias`, `--delay`,
-`--loss-prob`, plus `--n-faulty` and `--onset`. `--start-layout` switches between
-`perimeter` (the default: agents deploy from corners and edge midpoints) and
-`cluster` (the older single-origin start). A sweep must hold it fixed — the two
-layouts put the source at different distances, so runs under them are not paired.
+`--loss-prob`, plus `--n-faulty` and `--onset`.
 
 Writes `runs.csv` (one row per run) and `summary.csv` (aggregated by failure
 mode and comm mode) into `--out`, and prints the summary table.
 
-**The unit of comparison is the seed.** A seed fixes the walls, the source, which
-perimeter anchors the agents deploy from, every agent's RNG and which agents are
-faulty. Comparisons are paired
+**The unit of comparison is the seed.** A seed fixes the walls, the source, the
+start cell, every agent's RNG and which agents are faulty. Comparisons are paired
 by seed; comparing across seeds measures the map.
 
 `run_one` is a module-level function taking a plain dict so it can be sent to a

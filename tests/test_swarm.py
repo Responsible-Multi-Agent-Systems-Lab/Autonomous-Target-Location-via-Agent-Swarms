@@ -185,7 +185,8 @@ def test_unknown_comm_mode_is_rejected():
 
 def test_the_source_never_starts_next_to_the_swarm():
     sim = Simulation(30, 30, num_agents=4, seed=6)
-    assert sim.field.distance_to_source(sim.start_cell) > 20
+    assert len(sim.start_cells) == 4
+    assert min(sim.field.distance_to_source(c) for c in sim.start_cells) > 10
 
 
 def test_agents_scatter_across_distinct_start_cells():
@@ -193,12 +194,12 @@ def test_agents_scatter_across_distinct_start_cells():
     positions = [a.position for a in sim.agents]
     assert len(set(positions)) == len(positions)
     for pos in positions:
-        assert sim.grid.geodesic_distance(sim.start_cell, pos) <= 4
+        assert min(sim.grid.geodesic_distance(c, pos) for c in sim.start_cells) <= 4
 
 
 def test_zero_spread_keeps_the_old_single_start_behaviour():
     sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=0)
-    assert {a.position for a in sim.agents} == {sim.start_cell}
+    assert {a.position for a in sim.agents} == set(sim.start_cells)
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
@@ -333,7 +334,8 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
     def retractions(comm, delay):
         failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
         sim = Simulation(
-            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1, start_spread=0
+            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1, start_spread=0,
+            start_corners="bottom-right",
         )
         falls, previous = 0, float("-inf")
         for _ in range(150):

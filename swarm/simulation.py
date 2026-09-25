@@ -18,6 +18,7 @@ from swarm.field import ScalarField, choose_distant_source
 from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 
 COMM_MODES = ("none", "A", "B", "C")
+ALL_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 
 _CORNER_KEYS = {
     "top-left": lambda w, h, x, y: (x + y, x, y),
@@ -149,7 +150,7 @@ class Simulation:
         move_connectivity: int = 4,
         communication_mode: str = "C",
         start_spread: int = 8,
-        start_corners: str | list[str] = "bottom-right",
+        start_corners: str | list[str] | tuple[str, ...] = ALL_CORNERS,
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
         convergence_fraction: float = 0.8,

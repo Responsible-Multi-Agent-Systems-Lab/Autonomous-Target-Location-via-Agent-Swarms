@@ -11,6 +11,8 @@ section { width: 1920px; height: 1080px; position: relative; box-sizing: border-
 section * { margin: 0; box-sizing: border-box; }
 section aside { display: none; }
 table { border-collapse: collapse; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print { body { zoom: 1 !important; } section { margin: 0; break-after: page; } }
 th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
 </style>
 </head>

@@ -46,8 +46,8 @@ python -m venv .venv
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
 .venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
 
-# agents start scattered across all four corners
-.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --corners top-left,top-right,bottom-left,bottom-right  
+# each agent starts on a random free cell along the grid's edge, fixed by --seed
+.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --seed 4
 ```
 
 `python -m swarm.sweep --help` and `python -m swarm.visualize --help` list every knob.

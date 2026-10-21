@@ -46,6 +46,14 @@ FIELD_CMAP = LinearSegmentedColormap.from_list("field", [SURFACE, "#4a2414", "#e
 TRAIL = 18
 SUBFRAMES = 4
 HOLD_FRAMES = 25
+FAULT_DESCRIPTIONS = {
+    "none": "no fault",
+    "silent": "faulty agents crash",
+    "byzantine": "faulty agents inflate their claims",
+    "stale": "every message arrives late",
+    "lossy": "messages are randomly dropped",
+    "biased": "faulty agents' sensors read too high",
+}
 
 
 class SwarmVisualizer:
@@ -59,6 +67,7 @@ class SwarmVisualizer:
         self.source = None
         self.start_cells = None
         self.comm = None
+        self.fault = None
         self.dragging = False
         plt.rcParams.update({
             "font.family": "DejaVu Sans", "font.size": 10, "text.color": INK,
@@ -94,7 +103,7 @@ class SwarmVisualizer:
 
     # -- state ---------------------------------------------------------
     def _new_sim(self) -> None:
-        sim = self.sim = self.make_sim(self.source, self.start_cells, self.comm)
+        sim = self.sim = self.make_sim(self.source, self.start_cells, self.comm, self.fault)
         self.need = math.ceil(sim.convergence_fraction * len(sim.agents))
         self.found_tick: int | None = None
         self.faulty_ids = sim.failure.faulty_ids
@@ -129,19 +138,69 @@ class SwarmVisualizer:
         self._anim._blit_cache.clear()
         self.fig.canvas.draw()
 
-    def _change_comm(self, label) -> None:
-        # Same map, source and starts, so switching modes compares like with like.
+    def _change_condition(self, comm=None, fault=None) -> None:
+        # Same map, source and starts, so switching mode or fault compares like with like.
         self.source = self.sim.field.source
         self.start_cells = self.sim.start_cells
-        self.comm = label
+        self.comm = comm or self.sim.communication_mode
+        self.fault = fault or self.sim.failure.mode
         self._restart(None)
         self.subtitle.set_text(self._subtitle())
         self._anim._blit_cache.clear()
         self.fig.canvas.draw()
 
     def _subtitle(self) -> str:
-        mode = self.sim.communication_mode
-        return f"seed {self.sim.seed}   ·   mode {mode}: {COMM_MODE_DESCRIPTIONS[mode]}"
+        mode, fault = self.sim.communication_mode, self.sim.failure.mode
+        return (f"seed {self.sim.seed}   ·   mode {mode}: {COMM_MODE_DESCRIPTIONS[mode]}"
+                f"   ·   fault: {FAULT_DESCRIPTIONS[fault]}   ·   drag the star to move the source")
+
+    # -- fault dropdown -------------------------------------------------
+    def _style_button(self, button: Button) -> None:
+        button.label.set_color(INK)
+        button.label.set_fontsize(10.5)
+        for spine in button.ax.spines.values():
+            spine.set_color(BASELINE)
+
+    def _draw_fault_menu(self) -> None:
+        x, y, w, h = 0.715, 0.935, 0.14, 0.045
+        self.fault_button = Button(self.fig.add_axes((x, y, w, h)), "", color=GRID, hovercolor=BASELINE)
+        self._style_button(self.fault_button)
+        self.fault_button.on_clicked(lambda _e: self._toggle_fault_menu())
+        self.fault_options = []
+        for i, mode in enumerate(FAILURE_MODES):
+            option = Button(self.fig.add_axes((x, y - (i + 1) * h, w, h)), mode, color=SURFACE, hovercolor=BASELINE)
+            self._style_button(option)
+            option.ax.set_zorder(20)
+            option.ax.set_visible(False)
+            option.on_clicked(lambda _e, m=mode: self._pick_fault(m))
+            self.fault_options.append(option)
+        self._label_fault_button()
+
+    def _label_fault_button(self) -> None:
+        self.fault_button.label.set_text(f"Fault: {self.sim.failure.mode}  ▾")
+
+    def _toggle_fault_menu(self) -> None:
+        opening = not self.fault_options[0].ax.get_visible()
+        # The open list covers animated panels, so freeze the run while it is shown.
+        if opening:
+            self._anim.pause()
+        for option in self.fault_options:
+            option.ax.set_visible(opening)
+            option.color = BASELINE if option.label.get_text() == self.sim.failure.mode else SURFACE
+            option.ax.set_facecolor(option.color)
+        if not opening:
+            self._anim._blit_cache.clear()
+            self._anim.resume()
+        self.fig.canvas.draw()
+
+    def _pick_fault(self, mode: str) -> None:
+        for option in self.fault_options:
+            option.ax.set_visible(False)
+        self._change_condition(fault=mode)
+        self._label_fault_button()
+        self._anim._blit_cache.clear()
+        self._anim.resume()
+        self.fig.canvas.draw()
 
     # -- dragging the source ------------------------------------------
     def _cell_under(self, event):
@@ -197,16 +256,12 @@ class SwarmVisualizer:
             )
             for spine in self.comm_radio.ax.spines.values():
                 spine.set_visible(False)
-            self.comm_radio.on_clicked(self._change_comm)
-            self.fig.text(0.855, 0.957, "drag the star to move the source", ha="right", va="center",
-                          fontsize=9.5, color=MUTED)
+            self.comm_radio.on_clicked(lambda label: self._change_condition(comm=label))
+            self._draw_fault_menu()
             self.restart_button = Button(
                 self.fig.add_axes((0.87, 0.935, 0.1, 0.045)), "Restart run", color=GRID, hovercolor=BASELINE
             )
-            self.restart_button.label.set_color(INK)
-            self.restart_button.label.set_fontsize(10.5)
-            for spine in self.restart_button.ax.spines.values():
-                spine.set_color(BASELINE)
+            self._style_button(self.restart_button)
             self.restart_button.on_clicked(self._new_starts)
 
     def _draw_map(self) -> None:
@@ -458,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
         args.seed = random.randrange(10_000)
     print(f"seed {args.seed}")
 
-    def make_sim(source=None, start_cells=None, comm=None) -> Simulation:
+    def make_sim(source=None, start_cells=None, comm=None, fault=None) -> Simulation:
         return Simulation(
             grid_width=args.grid,
             grid_height=args.grid,
@@ -466,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
             communication_mode=comm or args.comm,
             comm_radius=args.comm_radius,
             failure=FailureModel(
-                mode=args.failure,
+                mode=fault or args.failure,
                 n_faulty=args.n_faulty,
                 onset_tick=args.onset,
                 inflation=args.inflation,

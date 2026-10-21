@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm Communication Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one readable column of findings; charts break out slightly wider; tables scroll inside their own box. */
+:root {
+  --bg: #f6f7f8;
+  --surface: #fcfcfb;
+  --ink: #0f1216;
+  --ink-2: #4b515a;
+  --muted: #858a91;
+  --grid: #e2e4e7;
+  --axis: #c3c6cb;
+  --border: rgba(15,18,22,0.10);
+  --accent: #2a78d6;
+  --s-none: #8a8f96;
+  --s-a: #2a78d6;
+  --s-b: #eb6834;
+  --s-c: #1baf7a;
+  --fail: #d03b3b;
+  --good: #006300;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1113; --surface: #181a1d; --ink: #eef0f2; --ink-2: #b9bec5; --muted: #8b9098;
+    --grid: #2a2d31; --axis: #3a3e43; --border: rgba(255,255,255,0.10); --accent: #3987e5;
+    --s-none: #8b9098; --s-a: #3987e5; --s-b: #d95926; --s-c: #199e70; --fail: #e66767; --good: #0ca30c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1113; --surface: #181a1d; --ink: #eef0f2; --ink-2: #b9bec5; --muted: #8b9098;
+  --grid: #2a2d31; --axis: #3a3e43; --border: rgba(255,255,255,0.10); --accent: #3987e5;
+  --s-none: #8b9098; --s-a: #3987e5; --s-b: #d95926; --s-c: #199e70; --fail: #e66767; --good: #0ca30c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 48px 72px;
+}
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 56px; }
+section { display: grid; gap: 16px; min-width: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 24px; font-weight: 650; letter-spacing: -0.01em; }
+h3 { font-size: 17px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--ink-2); }
+p strong, li strong { color: var(--ink); font-weight: 600; }
+.eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
+.lede { font-size: 18.5px; color: var(--ink-2); max-width: 64ch; }
+header { display: grid; gap: 14px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--surface); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; }
+
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.verdict { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.verdict .mode { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.verdict .big { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; }
+.verdict .big small { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.verdict p { font-size: 13.5px; line-height: 1.45; }
+
+.figure { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px 20px 14px; display: grid; gap: 12px; min-width: 0; position: relative; }
+.figure .ftitle { font-weight: 600; font-size: 15px; }
+.figure .fsub { font-size: 13px; color: var(--muted); margin-top: -8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend .line { width: 18px; height: 2px; border-radius: 1px; }
+.legend .dash { width: 18px; height: 0; border-top: 2px dashed var(--s-none); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font-family: var(--font-body); }
+.tick-label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font-size: 11.5px; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12.5px; line-height: 1.45;
+  padding: 8px 10px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); z-index: 5;
+  font-variant-numeric: tabular-nums;
+}
+.tip b { font-weight: 600; }
+.tip .row { display: flex; align-items: center; gap: 6px; }
+
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 560px; }
+th, td { text-align: right; padding: 10px 14px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+tbody tr:last-child td { border-bottom: 0; }
+td .swatch { display: inline-block; margin-right: 8px; vertical-align: 1px; }
+.fail-text { color: var(--fail); font-weight: 600; }
+
+ol.findings { margin: 0; padding-left: 22px; display: grid; gap: 14px; max-width: 70ch; }
+ol.findings li { color: var(--ink-2); padding-left: 4px; }
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 70ch; color: var(--ink-2); }
+
+.mech { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.step { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; display: grid; gap: 4px; min-width: 0; }
+.step .n { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.step p { font-size: 14px; line-height: 1.5; }
+.callout { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; }
+.callout p { color: var(--ink); }
+footer { font-size: 13px; color: var(--muted); }
+@media (max-width: 520px) { body { padding-block: 28px 48px; } main { gap: 44px; } .figure { padding: 16px 12px 10px; } }
+</style>
+
+<main>
+  <header>
+    <div class="eyebrow">Swarm search study · no faults</div>
+    <h1>Which communication mode finds the source fastest?</h1>
+    <p class="lede">Twelve agents search a 40×40 walled grid for a hidden heat source. The same 50 maps were run under each of the four communication modes, with no faults injected. Every comparison below is paired by seed, so each mode faced exactly the same map, source and start cells.</p>
+    <div class="meta"><span>200 runs</span><span>4 modes × 50 seeds</span><span>12 agents, edge starts</span><span>600 tick limit</span><span>comm radius 8</span></div>
+  </header>
+
+  <section aria-labelledby="h-summary">
+    <h2 id="h-summary">Result at a glance</h2>
+    <div class="verdicts" id="verdicts"></div>
+  </section>
+
+  <section aria-labelledby="h-findings">
+    <h2 id="h-findings">Conclusions</h2>
+    <ol class="findings">
+      <li><strong>Communication makes the search faster, not more reliable.</strong> Silent agents still found the source on all 50 maps; they just took a median of 141 ticks. Every talking mode cut that time, so the benefit of messaging is speed.</li>
+      <li><strong>Mode A (everyone hears everyone) is the fastest by a wide margin, and the most consistent.</strong> Median 48 ticks, about 3.3× faster than silence, and faster than B and C on every one of the 50 maps. Its slowest run (71 ticks) beat the median of every other mode.</li>
+      <li><strong>Local modes B and C are equally fast when they work.</strong> Both have a median of 76 ticks, about 1.7–1.8× faster than silence. On paired maps B was faster 23 times, C 21 times, with 6 ties: no real speed difference.</li>
+      <li><strong>Mode C is the only mode that failed.</strong> It missed convergence on 4 of 50 maps (seeds 14, 15, 18, 19), with no fault injected. B, which differs from C by one setting, never failed.</li>
+      <li><strong>The cause is an echo chamber, not bad luck.</strong> In the failures inspected (seeds 14 and 18), a group of agents cut off from the rest by distance kept passing an inflated noisy reading around among themselves, so none of them could correct it. Because C relays what it hears, a lucky reading outlives the measurement that produced it. This is the same weakness the fault experiments target, appearing here without any fault.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-curve">
+    <h2 id="h-curve">How quickly the swarm gathers</h2>
+    <p>Average number of agents inside the arrival zone (within 3 steps of the source) at each tick, across the 50 maps. A run counts as converged once 10 of the 12 agents are there.</p>
+    <div class="figure" id="fig-curve">
+      <div class="ftitle">Agents at the source over time</div>
+      <div class="fsub">Mean over 50 seeds per mode</div>
+      <div class="legend" id="legend-curve"></div>
+      <svg id="curve" viewBox="0 0 800 340" role="img" aria-label="Line chart of mean agents at the source per tick for each mode"></svg>
+    </div>
+    <p>A has nearly every agent at the source by tick 70. B and C rise together for the first 100 ticks, then C levels off at 11.6 because of the stuck groups in its failed runs. The silent swarm climbs slowly and only reaches the line around tick 200.</p>
+  </section>
+
+  <section aria-labelledby="h-dots">
+    <h2 id="h-dots">Every run, one dot each</h2>
+    <p>Ticks until convergence for all 200 runs. The vertical bar marks each mode's median. Runs that never converged within 600 ticks are drawn as crosses on the right edge.</p>
+    <div class="figure" id="fig-dots">
+      <div class="ftitle">Ticks to convergence, per seed</div>
+      <div class="fsub">Hover a dot to see its seed and the other modes on the same map</div>
+      <svg id="dots" viewBox="0 0 800 300" role="img" aria-label="Strip plot of convergence ticks for each mode"></svg>
+    </div>
+    <p>The spread matters as much as the median. A sits in a tight band from 38 to 71 ticks. B and C mostly overlap but each has a long tail of slow maps. The silent swarm varies the most, from 76 to 490 ticks, because a lone agent only finds the source by wandering into its heat.</p>
+  </section>
+
+  <section aria-labelledby="h-table">
+    <h2 id="h-table">Summary table</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mode</th><th>Converged</th><th>Median tick</th><th>Middle half</th><th>Fastest</th><th>Slowest</th><th>Speed vs silent</th><th>Map explored</th></tr></thead>
+        <tbody id="summary-body"></tbody>
+      </table>
+    </div>
+    <p>"Speed vs silent" is the median, over maps where both converged, of silent ticks ÷ mode ticks on the same map. "Map explored" is the mean number of distinct cells visited, out of about 1,360 free cells. Talking swarms explore less because they stop searching once someone reports the source.</p>
+  </section>
+
+  <section aria-labelledby="h-paired">
+    <h2 id="h-paired">Head to head on the same map</h2>
+    <p>For each pair of modes, how many of the 50 maps each one solved first. A run that never converged counts as a loss.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Comparison</th><th>First wins</th><th>Second wins</th><th>Ties</th><th>Median speed-up</th></tr></thead>
+        <tbody id="paired-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-mech">
+    <h2 id="h-mech">Why mode C failed on 4 maps</h2>
+    <p>In all four failures the swarm as a whole knew exactly where the source was: the strongest claim in the swarm sat on the source itself. In the two failures inspected in detail (seeds 14 and 18), the run still failed because a group of agents never heard that claim. Seed 18 shows it clearly.</p>
+    <div class="mech">
+      <div class="step"><span class="n">1 · Split</span><p>Six agents end up around cell (38, 18) on the far side of the map, about 40 steps from the source at (6, 16). They can hear each other but nobody else.</p></div>
+      <div class="step"><span class="n">2 · Lucky reading</span><p>One of them gets a noisy reading of <span class="mono">11.0</span> at (38, 18). The true value there is <span class="mono">5.0</span>. It becomes the group's best claim.</p></div>
+      <div class="step"><span class="n">3 · Echo</span><p>An agent standing on the cell measures about 5 and lowers its belief. On the next exchange it hears 11.0 from its five neighbours and adopts it again.</p></div>
+      <div class="step"><span class="n">4 · Stuck</span><p>The claim beats their own readings by more than the pull margin, so the group keeps returning to that cell until the 600-tick limit. Only 6 of 12 agents reach the source.</p></div>
+    </div>
+    <div class="callout"><p>Mode B cannot get stuck this way. An agent there only reports what it measured itself, so once the agent on the cell measures it properly, the inflated claim disappears. Mode A avoids it because the strongest claim in the swarm reaches every agent at once, wherever they are.</p></div>
+  </section>
+
+  <section aria-labelledby="h-method">
+    <h2 id="h-method">Method</h2>
+    <ul class="plain">
+      <li><strong>Movement:</strong> each tick an agent scores its four neighbours on sensed heat, a pull toward its own best cell and toward the best cell it has been told about, and a small bonus for keeping direction, then steps to the best. Wall-aware distances come from BFS. Early on it sometimes steps at random (20%, decaying to 2%).</li>
+      <li><strong>Modes:</strong> <em>none</em>, no messages. <em>A</em>, every agent hears every agent and passes on the best claim it knows. <em>B</em>, agents within 8 cells and line of sight hear each other and report only their own measurements. <em>C</em>, same reach as B, but agents pass on the best claim they know, including what they heard.</li>
+      <li><strong>Setup:</strong> 40×40 grid with 15% walls, 12 agents on distinct random edge cells, source placed far from every start, sensor noise σ = 2, 600-tick limit, convergence when 10 of 12 active agents are within 3 steps of the source.</li>
+      <li><strong>Pairing:</strong> seeds 1–50. A seed fixes the walls, source and start cells, so each mode is compared on the same 50 problems.</li>
+      <li><strong>Reproduce:</strong> <code>python -m swarm.sweep --failure none --seeds 50 --jobs 8 --ticks 600 --grid 40 --agents 12 --out results/study_50seeds</code></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-limits">
+    <h2 id="h-limits">Limits of this study</h2>
+    <ul class="plain">
+      <li>No faults were injected. These results describe the healthy swarm only.</li>
+      <li>One grid size, one swarm size and one radio range. A shorter radio range would likely isolate more groups and raise C's failure rate; that was not tested.</li>
+      <li>Message counts are not compared fairly here: runs kept going after convergence, and gathered agents all hear each other, so B and C end up sending nearly as many messages as A.</li>
+      <li>The project's earlier published findings used a single-corner start. Starting agents on random edge cells changes the picture, most visibly by making the silent baseline reliable (50/50 here).</li>
+    </ul>
+  </section>
+
+  <footer>Generated from <span class="mono">results/study_50seeds/runs.csv</span> plus a per-tick rerun of the same 200 seeds (<span class="mono">progress/communication_curves.py</span>).</footer>
+</main>
+
+<script>
+const D = {"seeds":{"none":[76,270,137,124,122,235,144,99,490,122,86,227,175,228,111,106,153,328,162,225,273,137,182,222,107,218,304,232,151,275,84,201,135,106,95,183,104,157,92,138,136,124,135,193,100,180,292,118,126,125],"A":[48,53,54,48,47,55,53,47,53,43,46,50,49,63,48,46,44,55,54,59,58,41,52,59,48,66,63,42,46,50,44,50,41,45,38,46,44,52,48,40,40,51,52,56,42,56,71,42,52,40],"B":[66,237,98,82,60,93,147,74,68,64,66,63,83,129,74,58,57,98,95,112,109,82,204,113,54,95,154,54,61,73,95,83,86,68,57,117,76,87,64,63,60,55,70,75,58,152,195,70,104,75],"C":[66,195,78,66,74,139,104,74,79,60,48,66,102,null,null,64,53,null,null,145,91,103,134,108,54,88,177,152,65,62,65,79,115,72,49,76,76,95,60,74,60,65,68,90,58,177,151,96,89,71]},"cells":{"none":[380,517,478,409,367,461,511,435,477,389,390,414,442,557,407,426,403,602,441,498,540,389,484,529,452,615,556,422,411,424,348,544,427,424,413,500,405,460,412,416,442,366,503,510,379,395,596,365,468,414],"A":[289,319,351,299,315,349,342,319,400,307,319,316,339,354,338,320,315,345,312,349,360,288,304,372,377,412,393,317,330,348,244,358,310,304,327,364,301,355,314,266,325,307,325,366,283,240,415,333,346,271],"B":[306,358,388,303,316,447,380,322,364,319,259,286,372,380,353,316,340,335,340,406,385,317,318,351,354,401,411,244,323,296,281,354,329,337,332,446,349,327,347,243,291,277,330,389,331,426,485,300,411,300],"C":[308,450,311,310,345,406,372,344,413,296,265,260,303,315,292,308,332,279,264,383,332,266,354,336,354,490,416,257,333,293,281,332,307,347,322,344,278,341,321,282,314,264,335,382,348,337,463,322,416,273]},"curves":{"none":[0.0,0.0,0.0,0.02,0.16,0.4,0.44,0.84,1.22,1.7,2.0,2.44,3.02,3.46,3.86,4.38,4.74,5.18,5.44,6.06,6.28,6.8,7.0,7.28,7.42,7.82,8.02,8.3,8.7,8.74,9.0,9.02,9.2,9.18,9.3,9.38,9.54,9.76,9.84,9.96,10.04,10.1,10.1,10.22,10.34,10.42,10.52,10.58,10.72,10.74,10.82,10.86,11.0,10.98,11.04,11.1,11.16,11.16,11.18,11.22,11.24,11.28,11.3,11.36,11.36,11.38,11.44,11.46,11.46,11.5,11.5,11.48,11.52,11.54,11.54,11.58,11.58,11.6,11.6,11.62,11.62,11.66,11.64,11.66,11.64,11.66,11.66,11.68,11.66,11.68,11.66,11.68,11.66,11.7,11.68,11.7,11.7,11.72,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.74,11.76,11.78,11.78,11.78,11.78,11.78,11.78,11.78,11.78,11.78],"A":[0.0,0.0,0.0,0.08,0.34,0.98,2.14,3.9,6.36,8.38,9.76,10.9,11.34,11.76,11.9,11.96,11.98,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,11.98,11.98,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0,12.0],"B":[0.0,0.0,0.0,0.0,0.22,0.76,1.34,2.22,3.26,4.16,5.44,6.12,6.72,7.6,8.1,8.68,8.94,9.4,9.72,10.08,10.26,10.44,10.68,10.86,11.04,11.06,11.18,11.2,11.26,11.28,11.4,11.44,11.44,11.46,11.48,11.48,11.48,11.5,11.5,11.54,11.58,11.62,11.66,11.7,11.7,11.74,11.74,11.74,11.8,11.8,11.8,11.78,11.82,11.84,11.84,11.84,11.84,11.88,11.88,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.9,11.92,11.96,11.96,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98,11.98],"C":[0.0,0.0,0.0,0.0,0.2,0.78,1.42,2.48,3.58,4.36,5.44,6.08,6.66,7.36,7.82,8.64,9.06,9.26,9.46,9.64,9.78,9.98,10.12,10.24,10.4,10.44,10.48,10.58,10.74,10.84,10.96,11.04,11.06,11.08,11.1,11.08,11.16,11.3,11.32,11.34,11.34,11.4,11.4,11.4,11.4,11.4,11.4,11.4,11.44,11.44,11.46,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.48,11.5,11.52,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.54,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56,11.56]}};
+
+const MODES = [
+  { key: "none", label: "None", name: "No communication", desc: "Silent baseline. Reliable but slow.", color: "var(--s-none)", dash: true },
+  { key: "A", label: "A", name: "Global broadcast", desc: "Everyone hears everyone. Fastest on every map.", color: "var(--s-a)" },
+  { key: "B", label: "B", name: "Local, first-hand", desc: "Nearby agents, own readings only. Never failed.", color: "var(--s-b)" },
+  { key: "C", label: "C", name: "Local gossip", desc: "Nearby agents, relayed claims. Failed 4 maps.", color: "var(--s-c)" },
+];
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const quant = (a, q) => { const s = [...a].sort((x, y) => x - y), p = (s.length - 1) * q, lo = Math.floor(p); return s[lo] + (s[Math.ceil(p)] - s[lo]) * (p - lo); };
+const ok = k => D.seeds[k].filter(v => v != null);
+const speedup = (a, b) => median(D.seeds[a].map((v, i) => (v != null && D.seeds[b][i] != null) ? D.seeds[b][i] / v : null).filter(v => v != null));
+
+// verdict tiles
+const vEl = document.getElementById("verdicts");
+for (const m of MODES) {
+  const conv = ok(m.key).length, med = median(ok(m.key));
+  vEl.insertAdjacentHTML("beforeend", `<div class="verdict"><div class="mode"><span class="swatch" style="background:${m.color}"></span>${m.label === "None" ? "No messages" : "Mode " + m.label} · ${m.name}</div>
+    <div class="big">${med}<small> ticks median</small></div>
+    <div style="font-size:13.5px;color:var(--ink-2)">${conv === 50 ? conv + "/50 converged" : `<span class="fail-text">${conv}/50 converged</span>`}${m.key !== "none" ? ` · ${speedup(m.key, "none").toFixed(1)}× faster than silent` : ""}</div>
+    <p>${m.desc}</p></div>`);
+}
+
+// summary table
+const sb = document.getElementById("summary-body");
+for (const m of MODES) {
+  const v = ok(m.key), conv = v.length;
+  const cells = Math.round(D.cells[m.key].reduce((a, b) => a + b, 0) / 50);
+  sb.insertAdjacentHTML("beforeend", `<tr><td><span class="swatch" style="background:${m.color}"></span>${m.key === "none" ? "None" : m.key}</td>
+    <td>${conv === 50 ? "50/50" : `<span class="fail-text">${conv}/50</span>`}</td><td>${median(v)}</td>
+    <td>${Math.round(quant(v, .25))}–${Math.round(quant(v, .75))}</td><td>${Math.min(...v)}</td><td>${Math.max(...v)}</td>
+    <td>${m.key === "none" ? "—" : speedup(m.key, "none").toFixed(2) + "×"}</td><td>${cells}</td></tr>`);
+}
+
+// paired table
+const pb = document.getElementById("paired-body");
+for (const [a, b] of [["A", "none"], ["B", "none"], ["C", "none"], ["A", "B"], ["A", "C"], ["B", "C"]]) {
+  let w = 0, l = 0, t = 0;
+  D.seeds[a].forEach((x, i) => { const y = D.seeds[b][i], xv = x ?? 1e9, yv = y ?? 1e9; xv < yv ? w++ : xv > yv ? l++ : t++; });
+  const nm = k => k === "none" ? "None" : k;
+  pb.insertAdjacentHTML("beforeend", `<tr><td>${nm(a)} vs ${nm(b)}</td><td>${nm(a)}: ${w}</td><td>${nm(b)}: ${l}</td><td>${t}</td><td>${speedup(a, b).toFixed(2)}×</td></tr>`);
+}
+
+function tipFor(fig) { let t = fig.querySelector(".tip"); if (!t) { t = document.createElement("div"); t.className = "tip"; t.hidden = true; fig.appendChild(t); } return t; }
+function placeTip(fig, svg, tip, sx, sy, vbW, vbH) {
+  const r = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect();
+  let x = r.left - fr.left + sx * r.width / vbW, y = r.top - fr.top + sy * r.height / vbH;
+  tip.hidden = false; const tw = tip.offsetWidth;
+  x = Math.max(tw / 2 + 4, Math.min(fr.width - tw / 2 - 4, x));
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+
+// line chart
+(function () {
+  const svg = document.getElementById("curve"), W = 800, H = 340, L = 44, R = 16, T = 12, B = 40;
+  const x = t => L + (t / 600) * (W - L - R), y = v => T + (1 - v / 12) * (H - T - B);
+  for (let v = 0; v <= 12; v += 2) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "tick-label" }, svg).textContent = v;
+  }
+  for (let t = 0; t <= 600; t += 100) el("text", { x: x(t), y: H - B + 18, "text-anchor": "middle", class: "tick-label" }, svg).textContent = t;
+  el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle", class: "axis-title" }, svg).textContent = "tick";
+  el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  el("line", { x1: L, x2: W - R, y1: y(10), y2: y(10), stroke: "var(--good)", "stroke-width": 1.2, "stroke-dasharray": "5 4" }, svg);
+  el("text", { x: W - R, y: y(10) - 6, "text-anchor": "end", class: "tick-label", fill: "var(--good)", style: "fill:var(--good)" }, svg).textContent = "converged (10 of 12)";
+  const lg = document.getElementById("legend-curve");
+  for (const m of MODES) {
+    const pts = D.curves[m.key].map((v, i) => `${x(1 + 5 * i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    el("polyline", { points: pts, fill: "none", stroke: m.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": m.dash ? "6 4" : "none" }, svg);
+    lg.insertAdjacentHTML("beforeend", `<span><i class="${m.dash ? "dash" : "line"}" style="background:${m.dash ? "none" : m.color}"></i>${m.key === "none" ? "No messages" : "Mode " + m.key}</span>`);
+  }
+  const cross = el("line", { y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, opacity: 0 }, svg);
+  const dots = MODES.map(m => el("circle", { r: 4.5, fill: m.color, stroke: "var(--surface)", "stroke-width": 2, opacity: 0 }, svg));
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+  const fig = document.getElementById("fig-curve"), tip = tipFor(fig);
+  const move = e => {
+    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(119, Math.round(((sx - L) / (W - L - R) * 600 - 1) / 5))), t = 1 + 5 * i;
+    cross.setAttribute("x1", x(t)); cross.setAttribute("x2", x(t)); cross.setAttribute("opacity", 1);
+    MODES.forEach((m, k) => { dots[k].setAttribute("cx", x(t)); dots[k].setAttribute("cy", y(D.curves[m.key][i])); dots[k].setAttribute("opacity", 1); });
+    tip.innerHTML = `<b>Tick ${t}</b>` + MODES.map(m => `<div class="row"><span class="swatch" style="background:${m.color}"></span>${m.key === "none" ? "None" : m.key}: ${D.curves[m.key][i].toFixed(1)} agents</div>`).join("");
+    placeTip(fig, svg, tip, x(t), y(Math.max(...MODES.map(m => D.curves[m.key][i]))), W, H);
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("opacity", 0); dots.forEach(d => d.setAttribute("opacity", 0)); });
+})();
+
+// strip plot
+(function () {
+  const svg = document.getElementById("dots"), W = 800, H = 300, L = 92, R = 30, T = 10, B = 40;
+  const max = 600, x = v => L + (v / max) * (W - L - R), rowH = (H - T - B) / 4;
+  for (let t = 0; t <= 600; t += 100) {
+    el("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    el("text", { x: x(t), y: H - B + 18, "text-anchor": "middle", class: "tick-label" }, svg).textContent = t;
+  }
+  el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle", class: "axis-title" }, svg).textContent = "ticks to convergence";
+  const fig = document.getElementById("fig-dots"), tip = tipFor(fig);
+  MODES.forEach((m, r) => {
+    const cy = T + rowH * (r + 0.5);
+    el("text", { x: L - 14, y: cy + 4, "text-anchor": "end", style: "fill:var(--ink-2);font-size:13px;font-weight:600" }, svg).textContent = m.key === "none" ? "None" : "Mode " + m.key;
+    D.seeds[m.key].forEach((v, i) => {
+      const jitter = ((i * 37) % 17 - 8) * (rowH * 0.045);
+      const g = el("g", { style: "cursor:default" }, svg);
+      if (v == null) {
+        const cx = x(600) + 12, yy = cy + jitter, s = 4.5;
+        el("path", { d: `M${cx - s},${yy - s}L${cx + s},${yy + s}M${cx - s},${yy + s}L${cx + s},${yy - s}`, stroke: "var(--fail)", "stroke-width": 2, "stroke-linecap": "round" }, g);
+      } else {
+        el("circle", { cx: x(v), cy: cy + jitter, r: 4.5, fill: m.color, "fill-opacity": 0.8, stroke: "var(--surface)", "stroke-width": 1 }, g);
+      }
+      const hx = v == null ? x(600) + 12 : x(v);
+      el("circle", { cx: hx, cy: cy + jitter, r: 9, fill: "transparent" }, g);
+      g.addEventListener("pointerenter", () => {
+        const others = MODES.filter(o => o.key !== m.key).map(o => `${o.key === "none" ? "None" : o.key}: ${D.seeds[o.key][i] ?? "failed"}`).join(" · ");
+        tip.innerHTML = `<b>Seed ${i + 1} · ${m.key === "none" ? "None" : "Mode " + m.key}</b><div>${v == null ? "did not converge in 600 ticks" : v + " ticks"}</div><div style="opacity:.75">${others}</div>`;
+        placeTip(fig, svg, tip, hx, cy + jitter, W, H);
+      });
+      g.addEventListener("pointerleave", () => { tip.hidden = true; });
+    });
+    const med = median(D.seeds[m.key].filter(v => v != null));
+    el("line", { x1: x(med), x2: x(med), y1: cy - rowH * 0.42, y2: cy + rowH * 0.42, stroke: "var(--ink)", "stroke-width": 2.5, "stroke-linecap": "round" }, svg);
+    el("text", { x: x(med) + 6, y: cy - rowH * 0.3, class: "tick-label", style: "fill:var(--ink);font-weight:600" }, svg).textContent = med;
+  });
+})();
+</script>

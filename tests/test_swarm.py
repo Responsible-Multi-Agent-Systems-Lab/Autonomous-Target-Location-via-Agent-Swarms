@@ -15,7 +15,7 @@ from swarm.agent import Agent, Message
 from swarm.failures import FailureModel
 from swarm.field import ScalarField, choose_distant_source, default_decay_rate
 from swarm.grid import Grid, generate_sparse_walls, line_of_sight
-from swarm.simulation import COMM_MODES, Simulation
+from swarm.simulation import COMM_MODES, Simulation, boundary_start_positions
 
 
 # -- grid ---------------------------------------------------------------
@@ -198,17 +198,36 @@ def test_an_explicit_source_overrides_placement_and_must_be_free():
         Simulation(30, 30, num_agents=4, seed=6, source=wall)
 
 
-def test_agents_scatter_across_distinct_start_cells():
-    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=4)
+def test_agents_start_on_distinct_boundary_cells():
+    sim = Simulation(30, 30, num_agents=12, seed=6)
     positions = [a.position for a in sim.agents]
     assert len(set(positions)) == len(positions)
-    for pos in positions:
-        assert min(sim.grid.geodesic_distance(c, pos) for c in sim.start_cells) <= 4
+    assert all(x in (0, 29) or y in (0, 29) for x, y in positions)
 
 
-def test_zero_spread_keeps_the_old_single_start_behaviour():
-    sim = Simulation(30, 30, num_agents=10, seed=6, start_spread=0)
-    assert {a.position for a in sim.agents} == set(sim.start_cells)
+def test_boundary_starts_depend_on_the_seed():
+    def starts(seed):
+        return Simulation(30, 30, num_agents=12, seed=seed).start_cells
+    assert starts(6) == starts(6)
+    assert starts(6) != starts(7)
+
+
+def test_explicit_start_cells_override_placement_and_must_be_free():
+    sim = Simulation(30, 30, num_agents=3, seed=6)
+    cells = sorted(sim.grid.free_cells)[:3]
+    assert [a.position for a in Simulation(30, 30, num_agents=3, seed=6, start_cells=cells).agents] == cells
+    with pytest.raises(ValueError, match="start cells"):
+        Simulation(30, 30, num_agents=3, seed=6, start_cells=cells[:2])
+    with pytest.raises(ValueError, match="start cells"):
+        Simulation(30, 30, num_agents=3, seed=6, start_cells=[*cells[:2], next(iter(sim.grid.walls))])
+
+
+def test_boundary_starts_move_inwards_when_the_edge_is_too_small():
+    import random
+
+    positions = boundary_start_positions(Grid(4, 4), 14, random.Random(1))
+    assert len(set(positions)) == 14
+    assert sum(1 for x, y in positions if 0 < x < 3 and 0 < y < 3) == 2
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
@@ -343,8 +362,7 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
     def retractions(comm, delay):
         failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
         sim = Simulation(
-            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1, start_spread=0,
-            start_corners="bottom-right",
+            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1,
         )
         falls, previous = 0, float("-inf")
         for _ in range(150):

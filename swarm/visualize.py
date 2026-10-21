@@ -5,15 +5,13 @@ whatever state that produced. It must never advance agents itself, or the pictur
 stops being evidence about the thing under study.
 
     python -m swarm.visualize --comm C --failure byzantine --n-faulty 2 --seed 3
-
-    # one group per corner is the default; pick a subset instead
-    python -m swarm.visualize --comm C --agents 12 --corners top-left,bottom-right
 """
 
 from __future__ import annotations
 
 import argparse
 import math
+import random
 import sys
 from collections import deque
 
@@ -26,10 +24,10 @@ from matplotlib.colors import LinearSegmentedColormap, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Rectangle
 from matplotlib.ticker import MaxNLocator
-from matplotlib.widgets import Button
+from matplotlib.widgets import Button, RadioButtons
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
-from swarm.simulation import ALL_CORNERS, COMM_MODES, Simulation
+from swarm.simulation import COMM_MODE_DESCRIPTIONS, COMM_MODES, Simulation, boundary_start_positions
 
 PAGE = "#0d0d0d"
 SURFACE = "#1a1a19"
@@ -43,11 +41,19 @@ FAULTY = "#e66767"
 GOOD = "#0ca30c"
 FOUND = "#fab219"
 SOURCE = "#fab219"
-GROUP_COLORS = ["#3987e5", "#199e70", "#9085e9", "#d55181"]
+AGENT = "#3987e5"
 FIELD_CMAP = LinearSegmentedColormap.from_list("field", [SURFACE, "#4a2414", "#eb6834"])
 TRAIL = 18
 SUBFRAMES = 4
 HOLD_FRAMES = 25
+FAULT_DESCRIPTIONS = {
+    "none": "no fault",
+    "silent": "faulty agents crash",
+    "byzantine": "faulty agents inflate their claims",
+    "stale": "every message arrives late",
+    "lossy": "messages are randomly dropped",
+    "biased": "faulty agents' sensors read too high",
+}
 
 
 class SwarmVisualizer:
@@ -59,6 +65,9 @@ class SwarmVisualizer:
         self.interval = interval
         self.interactive = interactive
         self.source = None
+        self.start_cells = None
+        self.comm = None
+        self.fault = None
         self.dragging = False
         plt.rcParams.update({
             "font.family": "DejaVu Sans", "font.size": 10, "text.color": INK,
@@ -82,7 +91,7 @@ class SwarmVisualizer:
         self._draw_charts()
         self.artists = [
             self.comm_links, self.trail_lines, self.agents, self.faulty, self.guess,
-            self.banner, self.banner_sub, *self.values, self.arrived_line, *self.dist_lines,
+            self.banner, self.banner_sub, *self.values, self.arrived_line, self.dist_line,
         ]
         self._render_tick(None)
         self._render_motion(1.0)
@@ -94,15 +103,9 @@ class SwarmVisualizer:
 
     # -- state ---------------------------------------------------------
     def _new_sim(self) -> None:
-        sim = self.sim = self.make_sim(self.source)
+        sim = self.sim = self.make_sim(self.source, self.start_cells, self.comm, self.fault)
         self.need = math.ceil(sim.convergence_fraction * len(sim.agents))
         self.found_tick: int | None = None
-        # Group membership is read off the start layout: each agent belongs to the
-        # corner it spawned nearest to, which is how the layout assigned it.
-        self.group = [
-            min(range(len(sim.start_cells)), key=lambda g: sim.grid.geodesic_distance(sim.start_cells[g], a.position))
-            for a in sim.agents
-        ]
         self.faulty_ids = sim.failure.faulty_ids
         self.trails = [deque([a.position], maxlen=TRAIL) for a in sim.agents]
         self.prev = [a.position for a in sim.agents]
@@ -110,7 +113,7 @@ class SwarmVisualizer:
         self.subframe = 0
         self.ticks: list[int] = []
         self.arrived: list[int] = []
-        self.group_dist: list[list[float]] = [[] for _ in sim.start_cells]
+        self.mean_dist: list[float] = []
 
     def _running(self) -> bool:
         return self.sim.convergence_tick is None and self.sim.tick_count < self.max_ticks
@@ -119,10 +122,85 @@ class SwarmVisualizer:
         # Same seed, same map: only the agents and the time series need resetting,
         # so the static layers stay drawn and the one animation keeps running.
         self._new_sim()
-        for line in (self.arrived_line, *self.dist_lines):
+        for line in (self.arrived_line, self.dist_line):
             line.set_data([], [])
         self._render_tick(None)
         self._render_motion(1.0)
+
+    def _new_starts(self, _event) -> None:
+        # Fresh edge cells on the same map and source, so restarts show how much
+        # the outcome depends on where the agents happened to begin.
+        self.source = self.sim.field.source
+        self.start_cells = boundary_start_positions(self.sim.grid, len(self.sim.agents), random.Random())
+        self._restart(None)
+        self.start_markers.set_offsets(self.sim.start_cells)
+        self.ax_dist.set_ylim(0, self._mean_distance() * 1.1)
+        self._anim._blit_cache.clear()
+        self.fig.canvas.draw()
+
+    def _change_condition(self, comm=None, fault=None) -> None:
+        # Same map, source and starts, so switching mode or fault compares like with like.
+        self.source = self.sim.field.source
+        self.start_cells = self.sim.start_cells
+        self.comm = comm or self.sim.communication_mode
+        self.fault = fault or self.sim.failure.mode
+        self._restart(None)
+        self.subtitle.set_text(self._subtitle())
+        self._anim._blit_cache.clear()
+        self.fig.canvas.draw()
+
+    def _subtitle(self) -> str:
+        mode, fault = self.sim.communication_mode, self.sim.failure.mode
+        return (f"seed {self.sim.seed}   ·   mode {mode}: {COMM_MODE_DESCRIPTIONS[mode]}"
+                f"   ·   fault: {FAULT_DESCRIPTIONS[fault]}   ·   drag the star to move the source")
+
+    # -- fault dropdown -------------------------------------------------
+    def _style_button(self, button: Button) -> None:
+        button.label.set_color(INK)
+        button.label.set_fontsize(10.5)
+        for spine in button.ax.spines.values():
+            spine.set_color(BASELINE)
+
+    def _draw_fault_menu(self) -> None:
+        x, y, w, h = 0.715, 0.935, 0.14, 0.045
+        self.fault_button = Button(self.fig.add_axes((x, y, w, h)), "", color=GRID, hovercolor=BASELINE)
+        self._style_button(self.fault_button)
+        self.fault_button.on_clicked(lambda _e: self._toggle_fault_menu())
+        self.fault_options = []
+        for i, mode in enumerate(FAILURE_MODES):
+            option = Button(self.fig.add_axes((x, y - (i + 1) * h, w, h)), mode, color=SURFACE, hovercolor=BASELINE)
+            self._style_button(option)
+            option.ax.set_zorder(20)
+            option.ax.set_visible(False)
+            option.on_clicked(lambda _e, m=mode: self._pick_fault(m))
+            self.fault_options.append(option)
+        self._label_fault_button()
+
+    def _label_fault_button(self) -> None:
+        self.fault_button.label.set_text(f"Fault: {self.sim.failure.mode}  ▾")
+
+    def _toggle_fault_menu(self) -> None:
+        opening = not self.fault_options[0].ax.get_visible()
+        # The open list covers animated panels, so freeze the run while it is shown.
+        if opening:
+            self._anim.pause()
+        for option in self.fault_options:
+            option.ax.set_visible(opening)
+            option.color = BASELINE if option.label.get_text() == self.sim.failure.mode else SURFACE
+            option.ax.set_facecolor(option.color)
+        if not opening:
+            self._anim._blit_cache.clear()
+            self._anim.resume()
+        self.fig.canvas.draw()
+
+    def _pick_fault(self, mode: str) -> None:
+        for option in self.fault_options:
+            option.ax.set_visible(False)
+        self._change_condition(fault=mode)
+        self._label_fault_button()
+        self._anim._blit_cache.clear()
+        self._anim.resume()
+        self.fig.canvas.draw()
 
     # -- dragging the source ------------------------------------------
     def _cell_under(self, event):
@@ -156,7 +234,7 @@ class SwarmVisualizer:
         self._restart(None)
         self._move_source_marker(self.sim.field.source)
         self.field_image.set_data(self._field_values())
-        self.ax_dist.set_ylim(0, max(self._group_distances()) * 1.1)
+        self.ax_dist.set_ylim(0, self._mean_distance() * 1.1)
         # The heatmap and the star are part of the cached blit background, and
         # that cache is only refreshed when the view changes, which a drag does not do.
         self._anim._blit_cache.clear()
@@ -166,17 +244,25 @@ class SwarmVisualizer:
     # -- static layers -------------------------------------------------
     def _draw_header(self) -> None:
         self.fig.text(0.03, 0.95, "Swarm search for a hidden source", fontsize=17, weight="bold")
+        self.subtitle = self.fig.text(0.03, 0.925, self._subtitle(), fontsize=9.5, color=MUTED)
         if self.interactive:
-            self.fig.text(0.855, 0.957, "drag the star to move the source", ha="right", va="center",
-                          fontsize=9.5, color=MUTED)
+            self.fig.text(0.42, 0.957, "Comm mode", va="center", fontsize=10.5, color=INK_2)
+            n = len(COMM_MODES)
+            self.comm_radio = RadioButtons(
+                self.fig.add_axes((0.495, 0.935, 0.2, 0.045), facecolor=PAGE),
+                COMM_MODES, active=COMM_MODES.index(self.sim.communication_mode), activecolor=AGENT,
+                layout="horizontal", label_props={"color": [INK] * n, "fontsize": [10.5] * n},
+                radio_props={"edgecolor": [INK_2] * n, "s": [90] * n},
+            )
+            for spine in self.comm_radio.ax.spines.values():
+                spine.set_visible(False)
+            self.comm_radio.on_clicked(lambda label: self._change_condition(comm=label))
+            self._draw_fault_menu()
             self.restart_button = Button(
                 self.fig.add_axes((0.87, 0.935, 0.1, 0.045)), "Restart run", color=GRID, hovercolor=BASELINE
             )
-            self.restart_button.label.set_color(INK)
-            self.restart_button.label.set_fontsize(10.5)
-            for spine in self.restart_button.ax.spines.values():
-                spine.set_color(BASELINE)
-            self.restart_button.on_clicked(self._restart)
+            self._style_button(self.restart_button)
+            self.restart_button.on_clicked(self._new_starts)
 
     def _draw_map(self) -> None:
         sim, ax = self.sim, self.ax
@@ -204,9 +290,8 @@ class SwarmVisualizer:
         self.source_label = ax.annotate("source", (sx, sy), xytext=(0, 16), textcoords="offset points",
                                         ha="center", fontsize=9, color=INK, weight="bold", zorder=9)
 
-        for g, (cx, cy) in enumerate(sim.start_cells):
-            ax.scatter([cx], [cy], s=380, marker="s", facecolors="none",
-                       edgecolors=GROUP_COLORS[g % 4], linewidths=2.2, zorder=3)
+        self.start_markers = ax.scatter(*zip(*sim.start_cells), s=150, marker="s", facecolors="none",
+                                        edgecolors=AGENT, linewidths=1.6, zorder=3)
 
         self.comm_links = LineCollection([], colors=MUTED, alpha=0.5, linewidths=0.9, zorder=2)
         ax.add_collection(self.comm_links)
@@ -217,10 +302,8 @@ class SwarmVisualizer:
         self.guess = ax.scatter([], [], s=190, marker="D", facecolors="none", edgecolors=INK, linewidths=1.8, zorder=8)
 
         handles = [
-            Line2D([], [], marker="o", ls="", ms=9, mfc=GROUP_COLORS[g % 4], mec=SURFACE,
-                   label=f"{name} group")
-            for g, name in enumerate(sim.start_corners)
-        ] + [
+            Line2D([], [], marker="o", ls="", ms=9, mfc=AGENT, mec=SURFACE, label="agent"),
+            Line2D([], [], marker="s", ls="", ms=9, mfc="none", mec=AGENT, label="start cell"),
             Line2D([], [], marker="X", ls="", ms=10, mfc=FAULTY, mec=SURFACE, label="faulty agent"),
             Line2D([], [], marker="D", ls="", ms=9, mfc="none", mec=INK, label="swarm's best guess"),
             Line2D([], [], marker="*", ls="", ms=14, mfc=SOURCE, mec=SURFACE, label="true source"),
@@ -255,7 +338,7 @@ class SwarmVisualizer:
     def _draw_charts(self) -> None:
         for ax, title in (
             (self.ax_arrived, "Agents inside the arrival zone"),
-            (self.ax_dist, "Mean distance to source, by start corner"),
+            (self.ax_dist, "Mean distance to source"),
         ):
             ax.set_facecolor(SURFACE)
             ax.set_title(title, loc="left", fontsize=10.5, color=INK, pad=6)
@@ -275,22 +358,13 @@ class SwarmVisualizer:
                              ha="right", va="bottom", fontsize=8.5, color=GOOD)
         (self.arrived_line,) = self.ax_arrived.plot([], [], color=INK, lw=2)
 
-        start = max(self._group_distances())
-        self.ax_dist.set_ylim(0, start * 1.1)
+        self.ax_dist.set_ylim(0, self._mean_distance() * 1.1)
         self.ax_dist.set_xlabel("tick", fontsize=9)
-        self.dist_lines = [
-            self.ax_dist.plot([], [], color=GROUP_COLORS[g % 4], lw=2, label=name)[0]
-            for g, name in enumerate(self.sim.start_corners)
-        ]
-        self.ax_dist.legend(loc="upper right", fontsize=8, frameon=False, ncol=2, labelcolor=INK_2)
+        (self.dist_line,) = self.ax_dist.plot([], [], color=AGENT, lw=2)
 
     # -- per tick ------------------------------------------------------
-    def _group_distances(self) -> list[float]:
-        out = []
-        for g in range(len(self.sim.start_cells)):
-            d = [self.sim.field.distance_to_source(a.position) for a, ag in zip(self.sim.agents, self.group) if ag == g]
-            out.append(sum(d) / len(d) if d else float("nan"))
-        return out
+    def _mean_distance(self) -> float:
+        return sum(self.sim.field.distance_to_source(a.position) for a in self.sim.agents) / len(self.sim.agents)
 
     def _comm_pairs(self) -> list[tuple[int, int]]:
         sim = self.sim
@@ -310,17 +384,15 @@ class SwarmVisualizer:
             if self.found_tick is None and record.min_distance <= sim.arrival_radius:
                 self.found_tick = record.tick
                 finder = min(sim.agents, key=lambda a: sim.field.distance_to_source(a.position))
-                self.found_by = sim.start_corners[self.group[finder.agent_id]]
+                self.found_by = finder.agent_id
             for trail, a in zip(self.trails, sim.agents):
                 trail.append(a.position)
             self.links = self._comm_pairs()
             self.ticks.append(record.tick)
             self.arrived.append(record.n_arrived)
             self.arrived_line.set_data(self.ticks, self.arrived)
-            for series, d in zip(self.group_dist, self._group_distances()):
-                series.append(d)
-            for line, series in zip(self.dist_lines, self.group_dist):
-                line.set_data(self.ticks, series)
+            self.mean_dist.append(self._mean_distance())
+            self.dist_line.set_data(self.ticks, self.mean_dist)
 
         leader = max(sim.agents, key=lambda a: a.believed_best_reading)
         self.guess.set_offsets([leader.believed_best_position] if record else np.empty((0, 2)))
@@ -332,7 +404,7 @@ class SwarmVisualizer:
         elif self.found_tick is not None:
             self.banner.set_text("Source found, swarm gathering")
             self.banner.set_color(FOUND)
-            self.banner_sub.set_text(f"first reached by the {self.found_by} group at tick {self.found_tick}")
+            self.banner_sub.set_text(f"first reached by agent {self.found_by} at tick {self.found_tick}")
         elif sim.tick_count >= self.max_ticks:
             self.banner.set_text("Out of time")
             self.banner.set_color(FAULTY)
@@ -368,7 +440,7 @@ class SwarmVisualizer:
         ]
         healthy = [i for i, a in enumerate(sim.agents) if a.agent_id not in self.faulty_ids]
         self.agents.set_offsets([pos[i] for i in healthy] or np.empty((0, 2)))
-        self.agents.set_facecolors([GROUP_COLORS[self.group[i] % 4] for i in healthy] or "none")
+        self.agents.set_facecolors([AGENT] * len(healthy) or "none")
         faulty = [pos[i] for i, a in enumerate(sim.agents) if a.agent_id in self.faulty_ids]
         self.faulty.set_offsets(faulty or np.empty((0, 2)))
         self.comm_links.set_segments([(pos[i], pos[j]) for i, j in self.links])
@@ -376,7 +448,7 @@ class SwarmVisualizer:
         segments, colors = [], []
         for i, (trail, a) in enumerate(zip(self.trails, sim.agents)):
             pts = list(trail)[:-1] + [pos[i]]
-            color = FAULTY if a.agent_id in self.faulty_ids else GROUP_COLORS[self.group[i] % 4]
+            color = FAULTY if a.agent_id in self.faulty_ids else AGENT
             for k in range(1, len(pts)):
                 segments.append((pts[k - 1], pts[k]))
                 colors.append(to_rgba(color, 0.65 * k / len(pts)))
@@ -423,11 +495,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--grid", type=int, default=40)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
-    p.add_argument(
-        "--corners",
-        default=",".join(ALL_CORNERS),
-        help="start corner(s), comma-separated, from: " + ", ".join(ALL_CORNERS),
-    )
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
     p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
@@ -436,25 +503,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
     p.add_argument("--ticks", type=int, default=400)
     p.add_argument("--interval", type=int, default=80, help="milliseconds per tick")
-    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
     p.add_argument("--save", help="write a GIF here instead of opening a window")
     args = p.parse_args(argv)
 
     if args.save:
         matplotlib.use("Agg")
+    if args.seed is None:
+        args.seed = random.randrange(10_000)
+    print(f"seed {args.seed}")
 
-    corners = [c.strip() for c in args.corners.split(",") if c.strip()]
-
-    def make_sim(source=None) -> Simulation:
+    def make_sim(source=None, start_cells=None, comm=None, fault=None) -> Simulation:
         return Simulation(
             grid_width=args.grid,
             grid_height=args.grid,
             num_agents=args.agents,
-            communication_mode=args.comm,
+            communication_mode=comm or args.comm,
             comm_radius=args.comm_radius,
-            start_corners=corners,
             failure=FailureModel(
-                mode=args.failure,
+                mode=fault or args.failure,
                 n_faulty=args.n_faulty,
                 onset_tick=args.onset,
                 inflation=args.inflation,
@@ -465,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             seed=args.seed,
             source=source,
+            start_cells=start_cells,
         )
 
     SwarmVisualizer(make_sim, args.ticks, args.interval, interactive=not args.save).run(save=args.save)

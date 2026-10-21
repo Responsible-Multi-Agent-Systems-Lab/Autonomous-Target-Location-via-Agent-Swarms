@@ -70,8 +70,8 @@ def choose_distant_source(
 
     Without this the source can spawn beside a swarm start and every condition
     converges in a couple of ticks, which hides any difference between them. A
-    cell is scored by its distance to the *nearest* origin, because with groups
-    starting in several corners one group near the source makes the run trivial.
+    cell is scored by its distance to the *nearest* origin, because with agents
+    spread around the edge one agent near the source makes the run trivial.
     Falls back to the furthest reachable cell if the threshold excludes everything.
     """
     per_origin = [grid.bfs_distances(o) for o in origins]

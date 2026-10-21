@@ -18,90 +18,28 @@ from swarm.field import ScalarField, choose_distant_source
 from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 
 COMM_MODES = ("none", "A", "B", "C")
-ALL_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
-
-_CORNER_KEYS = {
-    "top-left": lambda w, h, x, y: (x + y, x, y),
-    "top-right": lambda w, h, x, y: ((w - 1 - x) + y, x, y),
-    "bottom-left": lambda w, h, x, y: (x + (h - 1 - y), x, y),
-    "bottom-right": lambda w, h, x, y: ((w - 1 - x) + (h - 1 - y), x, y),
-}
 
 
-def corner_start_cell(grid: Grid, corner: str = "bottom-right") -> Cell:
-    """Free cell closest to the requested grid corner.
+def boundary_start_positions(grid: Grid, n: int, rng: random.Random) -> List[Cell]:
+    """*n* distinct free cells drawn at random from the outer edge of the grid.
 
-    *corner* is one of 'top-left', 'top-right', 'bottom-left', 'bottom-right'.
-    Ties are broken lexicographically by (x, y), same as the original
-    top-left-only selection this replaces.
+    Walls can occupy edge cells, so if the outer ring holds fewer than *n* free
+    cells the next ring inwards is added, and so on, rather than stacking agents.
     """
-    if corner not in _CORNER_KEYS:
-        raise ValueError(f"Unknown corner {corner!r}; expected one of {list(_CORNER_KEYS)}")
-    key_fn = _CORNER_KEYS[corner]
-    return min(grid.free_cells, key=lambda c: key_fn(grid.width, grid.height, c[0], c[1]))
+    def ring(c: Cell) -> int:
+        return min(c[0], c[1], grid.width - 1 - c[0], grid.height - 1 - c[1])
 
-
-def _normalize_corners(corners: str | list[str] | tuple[str, ...]) -> List[str]:
-    """Accept a single corner or an iterable; validate and de-duplicate."""
-    if isinstance(corners, str):
-        corners = [corners]
-    seen: set[str] = set()
-    out: List[str] = []
-    for c in corners:
-        if c not in _CORNER_KEYS:
-            raise ValueError(
-                f"Unknown corner {c!r}; expected one of {list(_CORNER_KEYS)}"
-            )
-        if c not in seen:
-            seen.add(c)
-            out.append(c)
-    if not out:
-        raise ValueError("At least one start corner must be specified.")
-    return out
-
-
-def scatter_start_positions(grid: Grid, origin: Cell, n: int, spread: int, rng: random.Random) -> List[Cell]:
-    """*n* distinct-where-possible free cells within *spread* geodesic steps of *origin*.
-
-    Agents starting on top of each other search redundantly. If *spread* is too
-    small to hold *n* agents, the closest cells outside it fill the rest rather
-    than repeating one, so a tight grid still spreads agents as far as it can.
-    ``spread <= 0`` means no spread at all: every agent starts at *origin*.
-    """
-    if spread <= 0:
-        return [origin] * n
-    dist = grid.bfs_distances(origin)
-    near = sorted(c for c, d in dist.items() if d <= spread)
-    if len(near) >= n:
-        return rng.sample(near, n)
-    far = sorted((c for c in dist if c not in near), key=lambda c: dist[c])
-    return near + far[: n - len(near)]
-
-
-def multi_corner_start_positions(
-    grid: Grid,
-    corners: List[str],
-    n: int,
-    spread: int,
-    rng: random.Random,
-) -> tuple[List[Cell], List[Cell]]:
-    """Split *n* agents across *corners* and scatter each group near its corner.
-
-    Agents are distributed as evenly as possible; when *n* is not divisible by
-    the number of corners, the earliest corners get the extras. Returns
-    ``(start_positions, origins)`` where *origins* holds the corner start cell
-    used by each group, in the same order as *corners*.
-    """
-    origins = [corner_start_cell(grid, c) for c in corners]
-    base, extra = divmod(n, len(origins))
-    positions: List[Cell] = []
-    for i, origin in enumerate(origins):
-        count = base + (1 if i < extra else 0)
-        if count:
-            positions.extend(
-                scatter_start_positions(grid, origin, count, spread, rng)
-            )
-    return positions, origins
+    if n > len(grid.free_cells):
+        raise ValueError(f"Grid has fewer than {n} free cells.")
+    chosen: List[Cell] = []
+    depth = 0
+    while len(chosen) < n:
+        layer = sorted(c for c in grid.free_cells if ring(c) == depth)
+        chosen.extend(rng.sample(layer, min(len(layer), n - len(chosen))))
+        depth += 1
+    # Agent ids decide which agents are faulty, so the id order must not encode the ring.
+    rng.shuffle(chosen)
+    return chosen
 
 
 COMM_MODE_DESCRIPTIONS = {
@@ -149,11 +87,10 @@ class Simulation:
         epsilon_decay: float = 0.995,
         move_connectivity: int = 4,
         communication_mode: str = "C",
-        start_spread: int = 8,
-        start_corners: str | list[str] | tuple[str, ...] = ALL_CORNERS,
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
         source: Cell | None = None,
+        start_cells: List[Cell] | None = None,
         convergence_fraction: float = 0.8,
         failure: FailureModel | None = None,
         seed: int | None = None,
@@ -174,15 +111,13 @@ class Simulation:
         walls = generate_sparse_walls(grid_width, grid_height, wall_density, seed=seed)
         self.grid = Grid(grid_width, grid_height, walls)
 
-        self.start_corners = _normalize_corners(start_corners)
-
-        # Start first, then place the source far from every corner: a source next
-        # to any group makes every condition converge immediately and measure nothing.
-        start_positions, corner_origins = multi_corner_start_positions(
-            self.grid, self.start_corners, num_agents, start_spread, random.Random(seed)
-        )
-        self.start_cells = corner_origins
-        self.start_cell = corner_origins[0]
+        # Start first, then place the source far from every agent: a source next to
+        # any start makes every condition converge immediately and measure nothing.
+        if start_cells is None:
+            start_cells = boundary_start_positions(self.grid, num_agents, random.Random(seed))
+        elif len(start_cells) != num_agents or not set(start_cells) <= self.grid.free_cells:
+            raise ValueError(f"Need {num_agents} start cells, all free.")
+        self.start_cells = list(start_cells)
 
         if source is None:
             source = choose_distant_source(
@@ -203,7 +138,7 @@ class Simulation:
         self.agents = [
             Agent(
                 agent_id=i,
-                start_pos=start_positions[i],
+                start_pos=self.start_cells[i],
                 grid=self.grid,
                 w=w,
                 c1=c1,

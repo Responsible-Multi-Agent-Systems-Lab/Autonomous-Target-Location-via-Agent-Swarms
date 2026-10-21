@@ -9,6 +9,8 @@ experiment found.
 - `changes.md` — every change made, why it was needed, and the evidence
 - `results.png` — the headline figure
 - `make_figures.py` — regenerates the figure from `results/runs.csv`
+- `communication_study.md` — 50-seed fault-free comparison of the four communication modes with random edge starts
+- `communication_study.html` — the same study as an interactive report; `communication_curves.py` produces its per-tick data
 
 ---
 

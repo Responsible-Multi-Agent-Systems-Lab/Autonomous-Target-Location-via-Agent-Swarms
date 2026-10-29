@@ -358,11 +358,18 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
     loses: the swarm-wide claim becomes unable to fall at all. Mode B is immune
     because a claim is only ever asserted by the agent that measured it, so a
     retraction has no stale copy to compete with.
+
+    A relayed claim can only fall when every agent holding it re-measures in the
+    same tick, which happens while agents move as a pack. Spread starts reach the
+    source without ever forming a false peak to retract, so the swarm starts on
+    one shared cell here, where the mechanism is exercised.
     """
-    def retractions(comm, delay):
-        failure = FailureModel(mode="stale", delay=delay, seed=1) if delay else None
+    def retractions(comm, delay, seed):
+        failure = FailureModel(mode="stale", delay=delay, seed=seed) if delay else None
+        corner = Simulation(40, 40, num_agents=12, seed=seed).start_cells[0]
         sim = Simulation(
-            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=1,
+            40, 40, num_agents=12, communication_mode=comm, failure=failure, seed=seed,
+            start_cells=[corner] * 12,
         )
         falls, previous = 0, float("-inf")
         for _ in range(150):
@@ -372,13 +379,12 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
             previous = peak
         return falls
 
-    for relaying_mode in ("A", "C"):
-        assert retractions(relaying_mode, delay=0) > 0
-        assert retractions(relaying_mode, delay=1) == 0
-
-    assert retractions("B", delay=0) > 0
-    assert retractions("B", delay=1) > 0
-
+    for seed in (1, 2, 3):
+        for relaying_mode in ("A", "C"):
+            assert retractions(relaying_mode, delay=0, seed=seed) > 0
+            assert retractions(relaying_mode, delay=1, seed=seed) == 0
+        assert retractions("B", delay=0, seed=seed) > 0
+        assert retractions("B", delay=1, seed=seed) > 0
 
 def test_energy_counts_moves_and_every_transmission():
     sim = Simulation(grid_width=20, grid_height=20, num_agents=4, communication_mode="A",

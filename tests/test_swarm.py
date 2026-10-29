@@ -378,3 +378,18 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
 
     assert retractions("B", delay=0) > 0
     assert retractions("B", delay=1) > 0
+
+
+def test_energy_counts_moves_and_every_transmission():
+    sim = Simulation(grid_width=20, grid_height=20, num_agents=4, communication_mode="A",
+                     move_cost=1.0, message_cost=0.5, seed=2)
+    record = sim.run_tick()
+    moved = sum(a.position != s for a, s in zip(sim.agents, sim.start_cells))
+    assert record.energy_used == pytest.approx(moved * 1.0 + 4 * 3 * 0.5)
+
+
+def test_without_communication_only_moves_cost_energy():
+    sim = Simulation(grid_width=20, grid_height=20, num_agents=4, communication_mode="none",
+                     move_cost=1.0, message_cost=5.0, seed=2)
+    record = sim.run_tick()
+    assert record.energy_used == sum(a.position != s for a, s in zip(sim.agents, sim.start_cells))

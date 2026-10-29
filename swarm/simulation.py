@@ -62,6 +62,7 @@ class TickRecord:
     belief_error: float
     n_messages: int
     cells_explored: int
+    energy_used: float
 
 
 class Simulation:
@@ -92,6 +93,8 @@ class Simulation:
         source: Cell | None = None,
         start_cells: List[Cell] | None = None,
         convergence_fraction: float = 0.8,
+        move_cost: float = 1.0,
+        message_cost: float = 0.1,
         failure: FailureModel | None = None,
         seed: int | None = None,
     ):
@@ -106,6 +109,8 @@ class Simulation:
         self.walls_block_comms = walls_block_comms
         self.arrival_radius = arrival_radius
         self.convergence_fraction = convergence_fraction
+        self.move_cost = move_cost
+        self.message_cost = message_cost
         self.failure = failure or FailureModel(seed=seed)
 
         walls = generate_sparse_walls(grid_width, grid_height, wall_density, seed=seed)
@@ -185,12 +190,17 @@ class Simulation:
         for listener in self.agents:
             if not listener.active:
                 continue
-            heard = [
-                msg
+            in_range = [
+                (speaker, msg)
                 for speaker, msg in claims
                 if speaker is not listener
                 and (self.communication_mode == "A" or self._can_hear(listener, speaker))
             ]
+            # The sender pays for every transmission it makes, whether or not the
+            # failure layer later drops or delays it, so loss is never free.
+            for speaker, _ in in_range:
+                speaker.energy_used += self.message_cost
+            heard = [msg for _, msg in in_range]
             inbox = self.failure.deliver(listener.agent_id, heard, self.tick_count)
             inboxes[listener.agent_id] = inbox
             delivered += len(inbox)
@@ -217,9 +227,12 @@ class Simulation:
 
         for agent in self.agents:
             if agent.active:
+                before = agent.position
                 agent.decide_and_move(
                     self.field, bias=self.failure.sensor_bias(agent, self.tick_count)
                 )
+                if agent.position != before:
+                    agent.energy_used += self.move_cost
 
         record = self._measure(n_messages)
         self.log.append(record)
@@ -255,6 +268,7 @@ class Simulation:
             belief_error=self.field.distance_to_source(leader.believed_best_position),
             n_messages=n_messages,
             cells_explored=len(set().union(*(a.visited_cells for a in self.agents))),
+            energy_used=sum(a.energy_used for a in self.agents),
         )
 
     def summary(self, max_ticks: int) -> Dict[str, Any]:
@@ -283,6 +297,7 @@ class Simulation:
             "misled_agents": misled,
             "cells_explored": last.cells_explored,
             "total_messages": sum(r.n_messages for r in self.log),
+            "total_energy": round(last.energy_used, 3),
             "source": self.field.source,
         }
 

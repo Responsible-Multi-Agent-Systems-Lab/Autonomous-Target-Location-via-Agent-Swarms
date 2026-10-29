@@ -27,7 +27,7 @@ SUMMARY_FIELDS = [
     "comm_mode", "failure", "failure_mode", "seed", "n_agents", "max_ticks",
     "convergence_tick", "converged", "ticks_run", "final_arrived", "final_active",
     "final_mean_distance", "final_min_distance", "final_belief_error",
-    "misled_agents", "cells_explored", "total_messages", "source",
+    "misled_agents", "cells_explored", "total_messages", "total_energy", "source",
 ]
 
 
@@ -96,12 +96,13 @@ def summarise(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "mean_belief_error": statistics.mean(r["final_belief_error"] for r in group),
             "mean_misled": statistics.mean(r["misled_agents"] for r in group),
             "mean_cells_explored": statistics.mean(r["cells_explored"] for r in group),
+            "mean_energy": statistics.mean(r["total_energy"] for r in group),
         })
     return out
 
 
 def print_table(summary: List[Dict[str, Any]]) -> None:
-    header = f"{'failure':<12}{'comm':<6}{'conv%':>7}{'arrived':>9}{'dist':>8}{'belief_err':>12}{'misled':>8}{'cells':>8}"
+    header = f"{'failure':<12}{'comm':<6}{'conv%':>7}{'arrived':>9}{'dist':>8}{'belief_err':>12}{'misled':>8}{'cells':>8}{'energy':>9}"
     print(header)
     print("-" * len(header))
     for row in sorted(summary, key=lambda r: (r["failure_mode"], r["comm_mode"])):
@@ -109,7 +110,7 @@ def print_table(summary: List[Dict[str, Any]]) -> None:
             f"{row['failure_mode']:<12}{row['comm_mode']:<6}"
             f"{row['converged_pct']:>7.0f}{row['mean_arrived']:>9.1f}"
             f"{row['mean_final_distance']:>8.1f}{row['mean_belief_error']:>12.1f}"
-            f"{row['mean_misled']:>8.1f}{row['mean_cells_explored']:>8.0f}"
+            f"{row['mean_misled']:>8.1f}{row['mean_cells_explored']:>8.0f}{row['mean_energy']:>9.0f}"
         )
 
 

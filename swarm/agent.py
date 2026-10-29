@@ -70,6 +70,7 @@ class Agent:
         self.last_move_direction: Optional[Tuple[int, int]] = None
         self.visited_cells: set[Cell] = {start_pos}
         self.active = True
+        self.energy_used = 0.0
         self.last_reading: float = float("-inf")
         # Running mean per visited cell. A single noisy sample is biased upward
         # whenever the swarm keeps the maximum over many samples, which inflates

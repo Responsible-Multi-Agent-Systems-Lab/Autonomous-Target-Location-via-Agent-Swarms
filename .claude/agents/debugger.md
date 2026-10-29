@@ -70,5 +70,5 @@ Every `file:line` you cite must be verified by reading that file in this
 session. A line number carried from an earlier draft or from recollection is
 wrong often enough that one bad citation discredits the whole report.
 
-If the repo has `.harness/MISTAKES.md`, read it before you start. Past
+If the repo has `mimi/ISSUES.md`, read it before you start. Past
 incidents in this project are the cheapest hypotheses available.

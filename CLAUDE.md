@@ -12,15 +12,10 @@ The simulation is the instrument, not the product. The result is the comparison.
 
 ## Before substantial work
 
-Read, in this order:
-
-1. `.harness/GOAL.md` — what done looks like, and what is deliberately out of scope
-2. `.harness/STATE.md` — what currently works, what is broken, what is next
-3. The relevant `memory/*.md` for the component being touched (`memory/README.md` indexes them)
-4. Relevant entries in `.harness/DECISIONS.md` and `.harness/MISTAKES.md`
-
-Then read the actual code. Memory describes intent; the code is the truth. When
-they disagree, fix the memory.
+Project memory (state, known bugs, decisions, measured results, traps) loads
+through the block at the end of this file. Check it before grepping. Then read
+the actual code. Memory describes intent; the code is the truth. When they
+disagree, fix the memory.
 
 ## Running things
 
@@ -77,38 +72,26 @@ over abstraction. Add or update a test for non-trivial logic changes.
 
 ## Maintaining this memory
 
-After a major change window — a new feature, a significant bug fix, an
-architecture or interface change, a substantial refactor, a completed debugging
-investigation — do all of the following that apply. A trivial edit needs none of
-it.
+After a major change window, run `mimi-close`. Only what actually ran this
+session is claimed as working. Correct stale claims in place.
 
-- Update `.harness/STATE.md` if what works or what is broken changed. Only what
-  actually ran this session goes in `works:`. Never bump `verified-at:` without
-  having verified something.
-- Update the affected `memory/*.md`. Create a new one for a genuinely new
-  subsystem, and add it to `memory/README.md`.
-- Add a `.harness/DECISIONS.md` entry for a choice worth being able to reverse,
-  including what evidence would reverse it.
-- Add a `.harness/MISTAKES.md` record when something went wrong in a way that
-  will recur.
-- Correct stale claims in place. Memory that contradicts the code is worse than
-  no memory, because it gets trusted.
-
-`/wrapup` does this at the end of a session. `/harness` audits and refreshes the
-whole structure.
-
-Never mention these files in commits, pull requests, code comments, or anything
-else written to be read outside this repository. State the underlying project
-fact instead.
+Never mention the memory files in commits, pull requests, code comments, or
+anything else written to be read outside this repository. State the underlying
+project fact instead.
 
 ## Workflow
 
 - `/think` — for non-obvious design work, use it before committing to an approach
 - `/debug` or the `debugger` agent — root cause before fix
-- `/wrapup` — end-of-session memory synchronisation
+- `mimi-close` — end-of-session memory synchronisation
 
 ## Git
 
 Feature branches, conventional commit prefixes, subject ≤50 characters. Commit
 each logical unit separately as work progresses. Confirm before committing,
 pushing, opening a PR, or deleting anything.
+
+<!-- memory-layer:start -->
+@mimi/MIMI.md
+If mimi/MIMI.md is not already in your context, read it and mimi/STATE.md before starting any task.
+<!-- memory-layer:end -->

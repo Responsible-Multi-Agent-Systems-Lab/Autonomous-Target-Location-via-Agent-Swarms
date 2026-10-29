@@ -11,4 +11,3 @@ dist/
 metrics*.csv
 
 # Claude / personal
-.harness/

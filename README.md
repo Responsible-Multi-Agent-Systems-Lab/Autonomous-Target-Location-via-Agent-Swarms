@@ -34,6 +34,14 @@ makes it lose permanently. Measured: the swarm's peak claim falls 15 times per
 
 Full write-up with the numbers, the mechanism and the limits: **[`progress/`](progress/)**.
 
+**These fault numbers predate random edge starts.** They were measured with every
+agent starting on one shared cell and have not been re-run. The retraction
+mechanism needs agents moving as a pack: with random edge starts, relay modes
+barely retract a claim even with no delay. In the current fault-free study
+([`progress/communication_study.md`](progress/communication_study.md), 50 seeds)
+mode `A` is the fastest (median 48 ticks against 76 for `B` and `C`), and `C` is
+the only mode that fails, on 4 of 50 maps.
+
 ## Running it
 
 Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
@@ -42,9 +50,10 @@ Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest -q                        # 37 tests
+.venv/Scripts/python -m pytest -q                        # 55 tests
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
 .venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
+.venv/Scripts/python start.py --seed 3                   # the live view, from any Python
 
 # each agent starts on a random free cell along the grid's edge, fixed by --seed
 .venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --seed 4
@@ -58,6 +67,8 @@ radius, energy costs and spawn placement. Slider changes restart the run when
 the slider is released. "Compare with" runs a second mode, or all four, on the
 same seed; that is a picture of one map, not a result. Pause, Step and Speed
 control playback. Add `--compare B` or `--compare all` to start in that view.
+Drag the star to move the source, and pick "click map to place" to spawn the
+swarm around a clicked cell. The window scales itself to fit the screen.
 
 Each step costs energy, and each transmission costs the sender energy per
 listener in range, even if the message is lost. Energy is measured only: it never
@@ -134,8 +145,9 @@ swarm/
   failures.py     the fault injection layer
   simulation.py   the tick, the four comm modes, the metrics
   sweep.py        headless experiment runner -> CSV
-  visualize.py    live animation of one run
-tests/            37 tests
+  visualize.py    live view: control panel, playback, side-by-side comparison
+start.py          launches the live view under the project venv
+tests/            55 tests
 progress/         the write-up, the figure, and what changed
 results/          sweep output
 docs/             literature tables, the proposal, and the original design plan
@@ -151,6 +163,8 @@ Everything measured reads the true source position; **no agent ever does**.
 - `belief_error` — how far the swarm's strongest claim is from the source
 - `misled_agents` — how many agents end up believing somewhere wrong
 - `cells_explored` — union of cells any agent has visited
+- `energy_used` — total cost of steps and transmissions so far; measured only, it
+  never limits an agent
 
 Convergence is judged against agents still **active**: a crashed agent cannot
 arrive, so counting it in the denominator would make crash faults unconvergeable

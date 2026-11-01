@@ -49,6 +49,8 @@ def run_one(job: Dict[str, Any]) -> Dict[str, Any]:
         num_agents=job["n_agents"],
         communication_mode=job["comm_mode"],
         comm_radius=job["comm_radius"],
+        move_cost=job["move_cost"],
+        message_cost=job["message_cost"],
         failure=failure,
         seed=job["seed"],
     )
@@ -64,6 +66,8 @@ def build_jobs(args: argparse.Namespace) -> List[Dict[str, Any]]:
             "grid": args.grid,
             "n_agents": args.agents,
             "comm_radius": args.comm_radius,
+            "move_cost": args.move_cost,
+            "message_cost": args.message_cost,
             "max_ticks": args.ticks,
             "n_faulty": args.n_faulty,
             "onset_tick": args.onset,
@@ -140,6 +144,8 @@ def demo(args: argparse.Namespace) -> None:
         num_agents=args.agents,
         communication_mode=args.comm[0],
         comm_radius=args.comm_radius,
+        move_cost=args.move_cost,
+        message_cost=args.message_cost,
         failure=failure,
         seed=args.seed,
     )
@@ -168,6 +174,8 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
     p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
+    p.add_argument("--move-cost", type=float, default=1.0, help="energy per step")
+    p.add_argument("--message-cost", type=float, default=0.1, help="energy per transmission")
     p.add_argument("--jobs", type=int, default=0, help="worker processes; 0 = serial")
     p.add_argument("--out", default="results")
     p.add_argument("--demo", action="store_true", help="one run with a per-tick trace")

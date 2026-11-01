@@ -52,6 +52,17 @@ python -m venv .venv
 
 `python -m swarm.sweep --help` and `python -m swarm.visualize --help` list every knob.
 
+The live view has a control panel for every input of a run: communication mode,
+fault and its severity, number of faulty agents, fault start, agent count, comm
+radius, energy costs and spawn placement. Slider changes restart the run when
+the slider is released. "Compare with" runs a second mode, or all four, on the
+same seed; that is a picture of one map, not a result. Pause, Step and Speed
+control playback. Add `--compare B` or `--compare all` to start in that view.
+
+Each step costs energy, and each transmission costs the sender energy per
+listener in range, even if the message is lost. Energy is measured only: it never
+stops an agent, and `--move-cost` and `--message-cost` set it on both CLIs.
+
 ## How it works
 
 ### The world

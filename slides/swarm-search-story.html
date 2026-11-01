@@ -44,43 +44,49 @@ th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bo
 <circle cx="555" cy="555" r="15" fill="#d55181"/><circle cx="500" cy="525" r="15" fill="#d55181"/><circle cx="545" cy="480" r="15" fill="#d55181"/>
 </g>
 </svg>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Swarm search study · 1 / 6</p>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Swarm search study · 1 / 5</p>
 <aside>Set up the problem. The swarm has no map and no GPS to the source: only a noisy local reading and messages from neighbours. Communication should make it faster. The risk is that the same channel lets a single faulty agent mislead everybody. The whole project is about measuring that trade-off, and before we could measure anything we had to build a simulator that actually works.</aside>
 </section>
 <section id="timeline" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:56px">
 <div style="display:flex; flex-direction:column; gap:16px">
-<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">How it went</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Timeline</h2>
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">How it grew</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">Four weeks, five stages</h2>
 </div>
 <div style="display:flex; gap:24px">
 <div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #8a9099; border-radius:12px">
 <p style="font-size:24px; font-weight:600; color:#5b6068">Aug 31 – Sep 1</p>
-<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15; min-height:2.3em">Build a swarm</h3>
-<p style="font-size:24px; line-height:1.4; color:#41464d">A grid with walls, a hidden hot spot, and 12 agents that can only feel their own cell and message each other.</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Build</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Walled grid, hidden heat source, PSO-style agents, four ways to talk, a live view.</p>
 </div>
 <div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #b5461b; border-radius:12px">
 <p style="font-size:24px; font-weight:600; color:#5b6068">Sep 1</p>
-<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15; min-height:2.3em">It never worked</h3>
-<p style="font-size:24px; line-height:1.4; color:#41464d">Everything ran and looked busy, but when we measured it, no agent ever reached the source.</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Diagnose</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Measured it: zero arrivals in every condition. The defaults could never find the source.</p>
 </div>
 <div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #2a6fc4; border-radius:12px">
 <p style="font-size:24px; font-weight:600; color:#5b6068">Sep 11</p>
-<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15; min-height:2.3em">Fix the search</h3>
-<p style="font-size:24px; line-height:1.4; color:#41464d">We found why agents got stuck and fixed it. Now the swarm finds the source every time.</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Rebuild and study</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Fixed the search core, added five faults, ran 480 runs, repeated it at 50×50.</p>
 </div>
 <div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #2a6fc4; border-radius:12px">
-<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 11</p>
-<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15; min-height:2.3em">Break it on purpose</h3>
-<p style="font-size:24px; line-height:1.4; color:#41464d">Liars, late messages, lost messages, crashes and bad sensors, tested against three ways of talking.</p>
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 21 – 22</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Spread the starts</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Agents on their own cells, then groups in chosen corners, from a teammate's branch.</p>
 </div>
 <div style="flex:1; display:flex; flex-direction:column; gap:16px; background:#fbfaf6; padding:32px; border-top:6px solid #199e70; border-radius:12px">
-<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 21 – 25</p>
-<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15; min-height:2.3em">Smarter starts, a live view</h3>
-<p style="font-size:24px; line-height:1.4; color:#41464d">Agents now start from all four corners, and a live view lets us watch the search and move the source.</p>
+<p style="font-size:24px; font-weight:600; color:#5b6068">Sep 25</p>
+<h3 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.15">Four corners, live view</h3>
+<p style="font-size:24px; line-height:1.4; color:#41464d">Every corner by default, a source-placement fix, a new view where you can drag the source.</p>
 </div>
 </div>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">Swarm search study · 2 / 6</p>
-<aside>This is the story in five beats. We started by building the world and the agents. Then came the surprise: it ran without errors and looked like it was working, but when we actually measured it, no agent ever found the source. So we fixed the search itself, and after that the swarm found the source every time. Only then could we do the real experiment: break it on purpose, in five different ways, and see which way of talking survives. Most recently, we made agents start from all four corners and built a live view to watch the search happen.</aside>
+<div style="display:flex; gap:64px">
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">36</b> commits</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">3</b> merged pull requests</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">41</b> tests</p>
+<p style="font-size:30px; color:#41464d"><b style="color:#14171a">2</b> contributors</p>
+</div>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">Swarm search study · 2 / 5</p>
+<aside>The arc in one line: build, find out it does not work, fix it properly, run the actual study, then keep improving how the swarm is deployed and how we watch it. The important moment is the second card. The first version ran without errors and looked plausible, but when we measured it, no agent ever reached the source in any condition. Everything after that is built on the rebuilt core.</aside>
 </section>
 <section id="repair" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:40px">
 <div style="display:flex; flex-direction:column; gap:16px">
@@ -102,67 +108,36 @@ th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bo
 </div>
 </div>
 <p style="font-size:30px; line-height:1.4; color:#14171a"><b>Once the search itself worked, we could test how communication affects the swarm.</b></p>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 3 / 6</p>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 3 / 5</p>
 <aside>At the start, the agents never found the source, in any setup. So before studying anything, we had to fix the search. Each row is one thing that was broken and how we fixed it. After the fixes, all 8 test runs found the source, with every way of communicating. Only then could we ask the real question: what happens when communication goes wrong?</aside>
 </section>
-<section id="formula" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:56px">
+<section id="finding" data-transition="fade" style="background:#14171a; color:#f2f0e9; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
 <div style="display:flex; flex-direction:column; gap:16px">
-<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#b5461b">Step two · the formula</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#14171a">One score for every neighbour cell</h2>
+<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#eb6834">Step two · 480 runs</p>
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#f2f0e9">Sharing information makes the swarm faster, but bad information can spread</h2>
 </div>
-<div style="display:grid; grid-template-columns:auto 1fr auto 1fr auto 1fr auto 1fr; column-gap:28px; align-items:start">
-<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; color:#14171a; padding-top:14px; white-space:nowrap">score =</p>
-<div style="display:flex; flex-direction:column; gap:14px"><p style="font-family:\'Space Grotesk\', Arial, sans-serif; font-weight:700; color:#14171a; display:flex; flex-direction:column; gap:4px"><span style="font-size:72px; line-height:1">0.2</span><span style="font-size:30px; line-height:1.2">× keep direction</span></p><svg aria-hidden="true" width="100%" height="18" viewBox="0 0 100 18" preserveAspectRatio="none"><path d="M2 2V10H98V2" fill="none" stroke="#5b6068" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p style="font-size:24px; line-height:1.4; color:#41464d">1 if the step continues the last move, else 0.</p></div><p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:56px; font-weight:700; color:#5b6068; padding-top:0">+</p><div style="display:flex; flex-direction:column; gap:14px"><p style="font-family:\'Space Grotesk\', Arial, sans-serif; font-weight:700; color:#14171a; display:flex; flex-direction:column; gap:4px"><span style="font-size:72px; line-height:1">0.2</span><span style="font-size:30px; line-height:1.2">× toward own best</span></p><svg aria-hidden="true" width="100%" height="18" viewBox="0 0 100 18" preserveAspectRatio="none"><path d="M2 2V10H98V2" fill="none" stroke="#3987e5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p style="font-size:24px; line-height:1.4; color:#41464d">+1 for a step closer to the best cell this agent measured, −1 for a step away. Only while that cell reads 4+ above here.</p></div><p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:56px; font-weight:700; color:#5b6068; padding-top:0">+</p><div style="display:flex; flex-direction:column; gap:14px"><p style="font-family:\'Space Grotesk\', Arial, sans-serif; font-weight:700; color:#14171a; display:flex; flex-direction:column; gap:4px"><span style="font-size:72px; line-height:1">0.5</span><span style="font-size:30px; line-height:1.2">× toward heard best</span></p><svg aria-hidden="true" width="100%" height="18" viewBox="0 0 100 18" preserveAspectRatio="none"><path d="M2 2V10H98V2" fill="none" stroke="#d99a0b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p style="font-size:24px; line-height:1.4; color:#41464d">Same, toward the best cell heard in a message. Messages are never checked.</p></div><p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:56px; font-weight:700; color:#5b6068; padding-top:0">+</p><div style="display:flex; flex-direction:column; gap:14px"><p style="font-family:\'Space Grotesk\', Arial, sans-serif; font-weight:700; color:#14171a; display:flex; flex-direction:column; gap:4px"><span style="font-size:72px; line-height:1">1.0</span><span style="font-size:30px; line-height:1.2">× reading ÷ 100</span></p><svg aria-hidden="true" width="100%" height="18" viewBox="0 0 100 18" preserveAspectRatio="none"><path d="M2 2V10H98V2" fill="none" stroke="#b5461b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><p style="font-size:24px; line-height:1.4; color:#41464d">The sensor value of the step's cell, noise included.</p></div>
+<div style="display:flex; gap:56px; align-items:start">
+<div style="flex:1; display:flex; flex-direction:column; gap:28px">
+<table style="font-size:30px; color:#c9cdd2">
+<tr><th style="width:34%; color:#f2f0e9">Runs that succeeded</th><th style="width:22%; color:#f2f0e9; text-align:right">A · everyone, passes messages on</th><th style="width:22%; color:#f2f0e9; text-align:right">B · nearby, own readings only</th><th style="width:22%; color:#f2f0e9; text-align:right">C · nearby, passes messages on</th></tr>
+<tr><td>No problems</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td><td style="text-align:right">100%</td></tr>
+<tr><td>One agent gives wrong readings</td><td style="text-align:right">65%</td><td style="text-align:right">85%</td><td style="text-align:right">70%</td></tr>
+<tr><td>Messages arrive 5 ticks late</td><td style="text-align:right; color:#eb6834">30%</td><td style="text-align:right">100%</td><td style="text-align:right; color:#eb6834">35%</td></tr>
+</table>
+<ul style="font-size:26px; line-height:1.4; color:#c9cdd2">
+<li>No problems: all three methods worked.</li>
+<li>One wrong agent: success drops.</li>
+<li>Late messages: methods that pass messages on do much worse.</li>
+</ul>
 </div>
-<div style="display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:56px; padding-top:32px; border-top:2px solid rgba(20, 23, 26, 0.12)">
-<div style="display:flex; flex-direction:column; gap:10px">
-<p style="font-size:24px; font-weight:600; color:#14171a">How a reading is made</p>
-<p style="font-family:'Space Grotesk', Arial, sans-serif; font-size:36px; font-weight:700; color:#14171a">100 · e<sup>−d / 13.3</sup> + noise</p>
-<p style="font-size:22px; line-height:1.4; color:#41464d">d = walking distance to the source around walls. 13.3 = grid width ÷ 3. Noise spread 2. Repeat visits are averaged.</p>
-</div>
-<div style="display:flex; flex-direction:column; gap:10px">
-<p style="font-size:24px; font-weight:600; color:#14171a">Picking the move</p>
-<p style="font-size:22px; line-height:1.4; color:#41464d">Score all 4 neighbours, step onto the highest. Ties are broken at random.</p>
-</div>
-<div style="display:flex; flex-direction:column; gap:10px">
-<p style="font-size:24px; font-weight:600; color:#14171a">Exploring</p>
-<p style="font-size:22px; line-height:1.4; color:#41464d">20% of moves are random at first. The chance shrinks ×0.995 per tick, down to 2%.</p>
-</div>
-</div>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">Weights are the defaults in the code · Swarm search study · 4 / 6</p>
-<aside>This is the full formula every agent runs, every tick, for each of its four neighbour cells. Four parts. Keeping the same direction is worth 0.2, which stops agents from jittering. Getting one step closer to the best cell the agent measured itself is worth 0.2, but only if that cell is clearly better, more than 4 above where it stands. Getting one step closer to the best cell it heard about in a message is worth 0.5, the biggest weight, and messages are never checked. Finally the reading of the cell itself, divided by 100. The reading comes from the source signal, which fades with walking distance, plus noise. The agent steps to the highest score, and sometimes moves at random to explore. The next slide runs this formula on one real example.</aside>
-</section>
-<section id="calculation" data-transition="fade" style="background:#14171a; color:#f2f0e9; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:40px">
-<div style="display:flex; flex-direction:column; gap:16px">
-<p style="font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#eb6834">Step two · the calculation</p>
-<h2 style="font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#f2f0e9">Each tick, an agent scores its neighbours</h2>
-</div>
-<div style="display:flex; gap:72px; align-items:start">
-<div style="width:600px; display:flex; flex-direction:column; gap:12px">
-<svg aria-label="A 5 by 5 patch of grid around one agent. Cells get warmer toward the top right, where the source is. The four neighbour cells show their move scores: east 0.94, north 0.74, west and south minus 0.29. A dashed line runs from the agent to a reported best cell off the top right. East is chosen." width="600" height="572" viewBox="0 0 640 610" style="font-family:'IBM Plex Sans', Arial, sans-serif">
-<rect x="20" y="80" width="104" height="104" fill="#502c1e"/><rect x="124" y="80" width="104" height="104" fill="#582d1d"/><rect x="228" y="80" width="104" height="104" fill="#612f1c"/><rect x="332" y="80" width="104" height="104" fill="#6b311a"/><rect x="436" y="80" width="104" height="104" fill="#763319"/><rect x="20" y="184" width="104" height="104" fill="#482a20"/><rect x="124" y="184" width="104" height="104" fill="#502c1e"/><rect x="228" y="184" width="104" height="104" fill="#582d1d"/><rect x="332" y="184" width="104" height="104" fill="#612f1c"/><rect x="436" y="184" width="104" height="104" fill="#6b311a"/><rect x="20" y="288" width="104" height="104" fill="#412921"/><rect x="124" y="288" width="104" height="104" fill="#482a20"/><rect x="228" y="288" width="104" height="104" fill="#502c1e"/><rect x="332" y="288" width="104" height="104" fill="#582d1d"/><rect x="436" y="288" width="104" height="104" fill="#612f1c"/><rect x="20" y="392" width="104" height="104" fill="#3a2822"/><rect x="124" y="392" width="104" height="104" fill="#412921"/><rect x="228" y="392" width="104" height="104" fill="#482a20"/><rect x="332" y="392" width="104" height="104" fill="#502c1e"/><rect x="436" y="392" width="104" height="104" fill="#582d1d"/><rect x="20" y="496" width="104" height="104" fill="#342623"/><rect x="124" y="496" width="104" height="104" fill="#3a2822"/><rect x="228" y="496" width="104" height="104" fill="#412921"/><rect x="332" y="496" width="104" height="104" fill="#482a20"/><rect x="436" y="496" width="104" height="104" fill="#502c1e"/>
-<g stroke="#14171a" stroke-width="2"><path d="M124 80V600M228 80V600M332 80V600M436 80V600M20 184H540M20 288H540M20 392H540M20 496H540"/></g>
-<path d="M280 340L585 58" stroke="#fab219" stroke-width="3" stroke-dasharray="10 8"/>
-<path d="M600 22L609 45L634 45L614 60L621 84L600 70L579 84L586 60L566 45L591 45Z" fill="none" stroke="#fab219" stroke-width="3" stroke-linejoin="round"/>
-<text x="556" y="50" font-size="20" fill="#fab219" text-anchor="end">reported best</text>
-<rect x="332" y="288" width="104" height="104" fill="none" stroke="#f2f0e9" stroke-width="5"/>
-<g text-anchor="middle"><text x="280" y="240" font-size="34" font-weight="700" fill="#f2f0e9">0.74</text><text x="280" y="270" font-size="18" fill="#c9cdd2">reads 24</text><text x="384" y="344" font-size="34" font-weight="700" fill="#f2f0e9">0.94</text><text x="384" y="374" font-size="18" fill="#c9cdd2">reads 24</text><text x="280" y="448" font-size="34" font-weight="700" fill="#f2f0e9">−0.29</text><text x="280" y="478" font-size="18" fill="#c9cdd2">reads 21</text><text x="176" y="344" font-size="34" font-weight="700" fill="#f2f0e9">−0.29</text><text x="176" y="374" font-size="18" fill="#c9cdd2">reads 21</text></g>
-<circle cx="280" cy="340" r="24" fill="#3987e5" stroke="#14171a" stroke-width="4"/>
-</svg>
-<p style="font-size:22px; line-height:1.4; color:#8a9099">Cell colour = sensor reading = 100 · e<sup>−d / 13.3</sup> + noise</p>
-</div>
-<div style="flex:1; display:flex; flex-direction:column; gap:28px; padding-top:40px">
-<div style="display:flex; gap:32px; font-size:22px; color:#c9cdd2"><span style="display:flex; align-items:center; gap:10px"><span style="width:18px; height:18px; border-radius:3px; background:#5b6068"></span>Keep direction</span><span style="display:flex; align-items:center; gap:10px"><span style="width:18px; height:18px; border-radius:3px; background:#fab219"></span>Toward reported best</span><span style="display:flex; align-items:center; gap:10px"><span style="width:18px; height:18px; border-radius:3px; background:#b5461b"></span>Reading of that cell</span></div>
-<svg aria-label="Score of each move split into parts. East: keep direction 0.2, toward reported best 0.5, reading 0.24, total 0.94. North: 0.5 plus 0.24, total 0.74. West and south: minus 0.5 plus 0.21, total minus 0.29." width="980" height="420" viewBox="0 0 980 420" style="font-family:'IBM Plex Sans', Arial, sans-serif">
-<path d="M330 30V416" stroke="#8a9099" stroke-width="2"/>
-<text x="330" y="20" font-size="18" fill="#8a9099" text-anchor="middle">0</text>
-<text x="0" y="83" font-size="26" fill="#c9cdd2">East</text><rect x="330" y="50" width="76" height="48" fill="#5b6068"/><text x="368.0" y="82" font-size="20" font-weight="600" fill="#f2f0e9" text-anchor="middle">+0.2</text><rect x="406" y="50" width="190" height="48" fill="#fab219"/><text x="501.0" y="82" font-size="20" font-weight="600" fill="#14171a" text-anchor="middle">+0.5</text><rect x="596" y="50" width="91" height="48" fill="#b5461b"/><text x="641.5" y="82" font-size="20" font-weight="600" fill="#f2f0e9" text-anchor="middle">+0.24</text><text x="703" y="84" font-size="30" font-weight="700" fill="#f2f0e9">0.94 · moves here</text><text x="0" y="183" font-size="26" fill="#c9cdd2">North</text><rect x="330" y="150" width="190" height="48" fill="#fab219"/><text x="425.0" y="182" font-size="20" font-weight="600" fill="#14171a" text-anchor="middle">+0.5</text><rect x="520" y="150" width="91" height="48" fill="#b5461b"/><text x="565.5" y="182" font-size="20" font-weight="600" fill="#f2f0e9" text-anchor="middle">+0.24</text><text x="627" y="184" font-size="30" font-weight="700" fill="#f2f0e9">0.74</text><text x="0" y="283" font-size="26" fill="#c9cdd2">West</text><rect x="140" y="250" width="190" height="48" fill="#fab219"/><text x="235.0" y="282" font-size="20" font-weight="600" fill="#14171a" text-anchor="middle">−0.5</text><rect x="330" y="250" width="80" height="48" fill="#b5461b"/><text x="370.0" y="282" font-size="20" font-weight="600" fill="#f2f0e9" text-anchor="middle">+0.21</text><text x="426" y="284" font-size="30" font-weight="700" fill="#f2f0e9">−0.29</text><text x="0" y="383" font-size="26" fill="#c9cdd2">South</text><rect x="140" y="350" width="190" height="48" fill="#fab219"/><text x="235.0" y="382" font-size="20" font-weight="600" fill="#14171a" text-anchor="middle">−0.5</text><rect x="330" y="350" width="80" height="48" fill="#b5461b"/><text x="370.0" y="382" font-size="20" font-weight="600" fill="#f2f0e9" text-anchor="middle">+0.21</text><text x="426" y="384" font-size="30" font-weight="700" fill="#f2f0e9">−0.29</text>
-</svg>
-<p style="font-size:28px; line-height:1.4; color:#f2f0e9">The pull of a message (0.5) is bigger than the reading difference between cells (0.03). <b>One wrong message decides the move.</b></p>
+<div style="width:520px; display:flex; flex-direction:column; gap:20px; padding:40px; border-left:6px solid #eb6834; background:#1e2226">
+<p style="font-size:24px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#eb6834">Why does this happen?</p>
+<p style="font-size:28px; line-height:1.4; color:#f2f0e9">If an agent passes along a wrong message, other agents may keep trusting it even after the original agent changes its mind.</p>
+<p style="font-size:26px; line-height:1.4; color:#f2f0e9"><b>Direct information is more reliable when messages are delayed.</b></p>
 </div>
 </div>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Agent 20 cells from the source, last move east, noise left out · Swarm search study · 5 / 6</p>
-<aside>Here is one decision, frozen. The blue dot is an agent. Warmer cells are closer to the source, but notice how little the colour changes from one cell to the next: the reading only goes from 21 to 24. The dashed line points to the best spot another agent has reported by message. Each neighbour gets a score. Keeping the same direction adds 0.2, a step toward the reported best adds 0.5, a step away takes 0.5 off, and the cell's own reading adds about 0.2. East wins with 0.94. The key point: the message term is far bigger than the difference the agent can sense itself, so if the message is wrong, the agent follows it anyway. There is also a term for the agent's own best find, which only switches on when that find beats where it stands by more than 4; here it is zero. And early on, one move in five is random, to explore.</aside>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#8a9099">Each number: 20 runs, 40×40 grid, 12 agents, 3 of them faulty. Same pattern on a 50×50 grid · 4 / 5</p>
+<aside>We tested three ways of sharing information. A and C pass messages on, so news travels far. B only shares what each agent measured itself. With no problems, all three work. When one agent gives wrong readings, success drops for all of them. When messages arrive late, A and C fall to about a third, but B still succeeds every time. The reason: once a wrong message has been passed around, others keep believing it, even after the agent who started it has corrected itself. Late messages make that correction arrive too late to catch up.</aside>
 </section>
 <section id="today" data-transition="fade" style="background:#f2f0e9; color:#14171a; font-family:'IBM Plex Sans', Arial, sans-serif; padding:128px 128px 160px; display:flex; flex-direction:column; gap:48px">
 <div style="display:flex; flex-direction:column; gap:16px">
@@ -194,8 +169,8 @@ th, td { padding: 0.35em 0.6em; text-align: left; vertical-align: top; border-bo
 <p style="font-size:24px; line-height:1.4; color:#41464d; background:#fbfaf6; padding:20px 28px; border-left:6px solid #b5461b"><b style="color:#14171a">Next:</b> repeat the 480 tests using the four-corner setup.</p>
 </div>
 </div>
-<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 6 / 6</p>
-<aside>When all agents start in one area, the source can be far away, and only 3 out of 10 runs succeeded. With a group in each corner, one group is usually close enough to find it and the others follow, so 9 out of 10 succeeded. While doing this we found a bug: the source was only kept away from one corner, so it could appear right next to another group. Now it stays away from all four. The dashboard is for watching and explaining runs. The 480 fault tests were run with the old single-area setup, so the next step is to repeat them with four corners.</aside>
+<p style="position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; color:#5b6068">40×40 grid, 12 agents · Swarm search study · 5 / 5</p>
+<aside>When all agents start in one area, the source can be far away, and only 3 out of 10 runs succeeded. With a group in each corner, one group is usually close enough to find it and the others follow, so 9 out of 10 succeeded. While doing this we found a bug: the source was only kept away from one corner, so it could appear right next to another group. Now it stays away from all four. The dashboard is for watching and explaining runs. The numbers on the previous slide came from the old single-area setup, so the next step is to repeat those 480 tests with four corners.</aside>
 </section>
 <script>
 const fit = () => document.body.style.zoom = Math.min(1, window.innerWidth / 1920);

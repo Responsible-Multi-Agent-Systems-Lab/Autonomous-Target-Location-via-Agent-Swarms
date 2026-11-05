@@ -11,6 +11,6 @@ if VENV_PYTHON.exists() and Path(sys.prefix).resolve() != (ROOT / ".venv").resol
     sys.exit(subprocess.call([str(VENV_PYTHON), __file__, *sys.argv[1:]]))
 
 sys.path.insert(0, str(ROOT))
-from swarm.visualize import main
+from swarm.web import main
 
 sys.exit(main())

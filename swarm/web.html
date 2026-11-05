@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm Live View</title>
+<style>
+:root {
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --baseline: #383835; --wall: #4a4945; --faulty: #e66767; --good: #0ca30c;
+  --found: #fab219; --agent: #3987e5;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--page); color: var(--ink); font: 13px/1.4 system-ui, "Segoe UI", sans-serif;
+  display: grid; grid-template-columns: 270px minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr);
+  gap: 16px; padding: 16px;
+}
+aside, .card { background: var(--surface); border: 1px solid var(--baseline); border-radius: 6px; }
+aside { padding: 14px; overflow-y: auto; max-height: calc(100vh - 32px); }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+h3 { font-size: 12px; color: var(--ink-2); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+.sub { color: var(--muted); margin: 4px 0 12px; }
+label { display: block; cursor: pointer; padding: 1px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+input[type=radio] { accent-color: var(--agent); margin: 0 6px 0 0; vertical-align: -2px; }
+.slider { margin: 8px 0; }
+.slider div { display: flex; justify-content: space-between; color: var(--ink-2); }
+.slider b { color: var(--ink); }
+input[type=range] { width: 100%; accent-color: var(--agent); margin: 2px 0 0; }
+input:disabled { opacity: .35; }
+.buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 14px; }
+button {
+  background: var(--grid); color: var(--ink); border: 1px solid var(--baseline); border-radius: 4px;
+  padding: 7px 0; font: inherit; cursor: pointer;
+}
+button:hover { background: var(--baseline); }
+details { margin: 4px 0; color: var(--ink-2); }
+summary { cursor: pointer; color: var(--muted); }
+details p { margin: 6px 0; }
+.hint { color: var(--muted); font-size: 12px; }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#maps { flex: 1; display: grid; gap: 10px; min-height: 0; align-content: start; justify-content: center; }
+.pane { position: relative; }
+.pane canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--baseline); border-radius: 4px; }
+.pane .tag { position: absolute; top: 6px; left: 8px; font-weight: 600; text-shadow: 0 0 4px #000; }
+#legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink-2); margin-top: 10px; justify-content: center; }
+#legend i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; }
+section { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-y: auto; }
+.card { padding: 12px 14px; }
+#banner { font-size: 19px; font-weight: 700; }
+#banner-sub { color: var(--ink-2); margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 2px 0; color: var(--ink-2); }
+td + td, th { padding-left: 10px; white-space: nowrap; text-align: right; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.chart h4 { margin: 0 0 4px; font-size: 13px; font-weight: 500; }
+.chart canvas { display: block; width: 100%; height: 120px; }
+@media (max-width: 1100px) {
+  body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
+  aside { max-height: none; }
+}
+</style>
+</head>
+<body>
+<aside>
+  <h2>Controls</h2>
+  <h3>Communication</h3>
+  <div id="comm"></div>
+  <h3>Compare with</h3>
+  <div id="compare" class="row"></div>
+  <h3>Fault</h3>
+  <details><summary>what is this?</summary><div id="fault-info"></div></details>
+  <div id="failure"></div>
+  <div id="sliders"></div>
+  <h3>Spawn</h3>
+  <div id="spawn"></div>
+  <div id="spawn-hint" class="hint" hidden>click an empty cell on the map</div>
+  <div class="slider"><div><span>Speed</span><b id="speed-val">1.00x</b></div>
+    <input id="speed" type="range" min="0.25" max="8" step="0.25" value="1"></div>
+  <div class="buttons">
+    <button id="pause">Pause</button><button id="step">Step</button><button id="restart">Restart</button>
+  </div>
+</aside>
+<main>
+  <h1>Swarm search for a hidden source</h1>
+  <div id="subtitle" class="sub"></div>
+  <div id="maps"></div>
+  <div id="legend"></div>
+</main>
+<section>
+  <div class="card">
+    <div id="banner"></div>
+    <div id="banner-sub"></div>
+    <table id="status"></table>
+  </div>
+  <div class="card chart"><h4>Agents inside the arrival zone</h4><canvas id="c-arrived"></canvas></div>
+  <div class="card chart"><h4>Mean distance to source</h4><canvas id="c-dist"></canvas></div>
+  <div class="card chart"><h4>Total energy used</h4><canvas id="c-energy"></canvas></div>
+</section>
+<script>
+const DEFAULTS = __DEFAULTS__;
+const C = Object.fromEntries(["page", "surface", "ink", "ink-2", "muted", "grid", "baseline", "wall", "faulty",
+  "good", "found", "agent"].map(k => [k, getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim()]));
+const COMM_MODES = ["none", "A", "B", "C"];
+const COMM_LABELS = { none: "none: silent swarm", A: "A: blackboard, all hear all",
+  B: "B: local, own readings", C: "C: gossip, relayed beliefs" };
+const COMM_DESC = { none: "no communication (baseline)", A: "global blackboard - every agent hears every agent",
+  B: "local broadcast - own observations only, within radius and line of sight",
+  C: "gossip - relayed beliefs, within radius and line of sight" };
+const MODE_COLORS = { A: "#3987e5", B: "#d95926", C: "#199e70", none: "#c98500" };
+const MODE_DASHES = { A: [], B: [7, 4], C: [8, 3, 2, 3], none: [2, 3] };
+const FAULTS = {
+  none: ["No fault", "-", "Control run. Nothing is broken."],
+  silent: ["Crash", "all stages", "Faulty agents die at onset: they stop sensing, moving and sending."],
+  byzantine: ["Liar", "communicate", "Faulty agents multiply the reading they broadcast, so peers chase a fake peak."],
+  stale: ["Delayed messages", "communicate", "Every message reaches its listener late, so agents act on old news."],
+  lossy: ["Dropped messages", "communicate", "Every message is lost with some probability. The sender still pays for it."],
+  biased: ["Bad sensor", "sense", "Faulty agents read their own cells too high, so cold cells look hot to them."],
+};
+const FAULT_COLORS = { silent: C.muted, byzantine: C.faulty, biased: "#b57cf0", stale: C.faulty, lossy: C.faulty };
+// One slider drives whichever parameter makes the current fault worse.
+const SEVERITY = {
+  byzantine: ["inflation", 1, 5, 0.1, v => `claims x${v.toFixed(1)}`],
+  biased: ["bias", 0, 100, 1, v => `+${v.toFixed(0)} per reading`],
+  stale: ["delay", 0, 30, 1, v => `${v} ticks late`],
+  lossy: ["loss_prob", 0, 1, 0.01, v => `${Math.round(v * 100)}% dropped`],
+};
+const TICKS_PER_SECOND = 12.5;
+const TRAIL = 18;
+
+const P = { ...DEFAULTS };
+const view = { source: null, starts: null, spawnCentre: null, spawnMode: false };
+let run = null;
+let playhead = 0, paused = false, stepTo = null, speed = 1, lastTs = null, drag = null;
+
+const $ = id => document.getElementById(id);
+
+function radios(container, name, options, current, label, onPick) {
+  container.innerHTML = "";
+  for (const opt of options) {
+    const el = document.createElement("label");
+    el.innerHTML = `<input type="radio" name="${name}"${opt === current ? " checked" : ""}>${label(opt)}`;
+    el.firstChild.addEventListener("change", () => onPick(opt));
+    container.append(el);
+  }
+}
+
+function slider(label, min, max, step, value, fmt, onCommit) {
+  const box = document.createElement("div");
+  box.className = "slider";
+  box.innerHTML = `<div><span>${label}</span><b></b></div><input type="range" min="${min}" max="${max}" step="${step}" value="${value}">`;
+  const input = box.querySelector("input"), out = box.querySelector("b");
+  const show = () => out.textContent = fmt(+input.value);
+  input.addEventListener("input", show);
+  // A rebuild restarts the run, so commit on release, not on every drag event.
+  input.addEventListener("change", () => onCommit(+input.value));
+  show();
+  $("sliders").append(box);
+  return { box, input, out, show };
+}
+
+function set(key, value) {
+  if (P[key] === value) return;
+  P[key] = value;
+  startRun();
+}
+
+function buildPanel() {
+  radios($("comm"), "comm", COMM_MODES, P.comm, m => COMM_LABELS[m], m => set("comm", m));
+  radios($("compare"), "compare", ["off", ...COMM_MODES, "all"], P.compare, m => m, m => set("compare", m));
+  radios($("failure"), "failure", Object.keys(FAULTS), P.failure, m => `${FAULTS[m][0]} (${m})`, m => {
+    P.failure = m;
+    syncSeverity();
+    startRun();
+  });
+  $("fault-info").innerHTML = Object.entries(FAULTS).slice(1).map(([m, [name, stage, what]]) =>
+    `<p><b>${name}</b> (${m}) · breaks: ${stage}<br>${what}${SEVERITY[m] ? `<br>severity sets: ${SEVERITY[m][0]}` : ""}</p>`
+  ).join("") + "<p>Crash, Liar and Bad sensor hit the 'Faulty agents' count, coloured on the map. " +
+    "Delayed and Dropped messages hit every link, drawn red once the fault starts.</p>";
+
+  slider("Faulty agents", 0, 20, 1, P.n_faulty, v => v, v => set("n_faulty", v));
+  view.severity = slider("Fault severity", 0, 1, 0.01, 0, v => SEVERITY[P.failure] ? SEVERITY[P.failure][4](v) : "n/a",
+    v => { if (SEVERITY[P.failure]) set(SEVERITY[P.failure][0], v); });
+  syncSeverity();
+  slider("Fault starts at tick", 0, 200, 5, P.onset, v => v, v => set("onset", v));
+  slider("Agents", 2, 40, 1, P.agents, v => v, v => set("agents", v));
+  slider("Comm radius", 1, 25, 1, P.comm_radius, v => `${v} cells`, v => set("comm_radius", v));
+  slider("Cost per message", 0, 2, 0.05, P.message_cost, v => v.toFixed(2), v => set("message_cost", v));
+  slider("Cost per step", 0, 2, 0.1, P.move_cost, v => v.toFixed(1), v => set("move_cost", v));
+
+  radios($("spawn"), "spawn", ["random edge", "click map to place"], "random edge", m => m, m => {
+    view.spawnMode = m !== "random edge";
+    $("spawn-hint").hidden = !view.spawnMode;
+    if (!view.spawnMode) { view.spawnCentre = null; startRun(true); }
+  });
+
+  $("speed").addEventListener("input", e => { speed = +e.target.value; $("speed-val").textContent = speed.toFixed(2) + "x"; });
+  $("pause").onclick = togglePause;
+  $("step").onclick = () => {
+    if (!paused) togglePause();
+    stepTo = Math.floor(playhead) + 1;
+  };
+  $("restart").onclick = () => startRun(true);
+}
+
+function syncSeverity() {
+  const { input, show } = view.severity, s = SEVERITY[P.failure];
+  input.disabled = !s;
+  if (s) {
+    Object.assign(input, { min: s[1], max: s[2], step: s[3] });
+    input.value = P[s[0]];
+  }
+  show();
+}
+
+function togglePause() {
+  paused = !paused;
+  stepTo = null;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+}
+
+// -- run stream --------------------------------------------------------
+async function startRun(newStarts = false) {
+  if (run) run.abort.abort();
+  const abort = new AbortController();
+  const mine = { abort, setup: null, panes: [], last: 0 };
+  run = mine;
+  const body = { ...P, source: view.source, start_cells: view.starts, spawn_centre: view.spawnCentre, new_starts: newStarts };
+  let res;
+  try {
+    res = await fetch("/run", { method: "POST", body: JSON.stringify(body), signal: abort.signal });
+  } catch (e) { return; }
+  if (!res.ok) { $("banner").textContent = "Server refused: " + (await res.text()).slice(0, 200); return; }
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || run !== mine) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) receive(mine, JSON.parse(line));
+    }
+  } catch (e) { if (e.name !== "AbortError") throw e; }
+}
+
+function receive(r, msg) {
+  if (msg.type === "setup") {
+    r.setup = msg;
+    r.panes = msg.panes.map(p => ({ comm: p.comm, faulty: new Set(p.faulty), frames: [p.frame] }));
+    view.source = msg.source;
+    view.starts = msg.start_cells;
+    playhead = 0;
+    stepTo = null;
+    setupView(r);
+    return;
+  }
+  msg.panes.forEach((f, i) => { if (f) r.panes[i].frames.push(f); });
+  r.last++;
+}
+
+function setupView(r) {
+  const s = r.setup;
+  s.wallSet = new Set(s.walls.map(([x, y]) => y * s.w + x));
+  s.background = renderField(s);
+  s.distMax = Math.max(...r.panes.map(p => p.frames[0].rec.mean_distance)) * 1.1;
+  s.energyMax = Math.max(1, P.agents * P.move_cost * 30);
+
+  const n = r.panes.length;
+  const maps = $("maps");
+  maps.innerHTML = "";
+  for (const pane of r.panes) {
+    const el = document.createElement("div");
+    el.className = "pane";
+    el.innerHTML = n > 1 ? `<span class="tag" style="color:${MODE_COLORS[pane.comm]}">${COMM_LABELS[pane.comm]}</span><canvas></canvas>`
+      : "<canvas></canvas>";
+    pane.canvas = el.querySelector("canvas");
+    if (n > 1) pane.canvas.style.borderColor = MODE_COLORS[pane.comm];
+    pane.canvas.addEventListener("pointerdown", e => onPress(pane, e));
+    maps.append(el);
+  }
+  fitMaps();
+
+  const modes = r.panes.map(p => p.comm).join(", ");
+  const what = n === 1 ? `mode ${P.comm}: ${COMM_DESC[P.comm]}` : `modes ${modes}`;
+  $("subtitle").textContent = `seed ${P.seed} · ${what} · fault: ${FAULTS[P.failure][0]} · drag the star to move the source`;
+
+  const color = FAULT_COLORS[s.fault] || C.faulty;
+  const faultKey = s.fault === "stale" || s.fault === "lossy"
+    ? `<span><i style="background:${color};height:2px;vertical-align:3px"></i>faulty link</span>`
+    : `<span><i style="background:${color};border-radius:50%;outline:1px solid ${C.ink}"></i>faulty agent</span>`;
+  $("legend").innerHTML = [
+    `<span><i style="background:${C.agent};border-radius:50%"></i>agent</span>`,
+    `<span><i style="border:2px solid ${C.agent}"></i>start cell</span>`,
+    faultKey,
+    `<span><i style="border:2px solid ${C.ink};transform:rotate(45deg) scale(.8)"></i>swarm's best guess</span>`,
+    `<span><b style="color:${C.found}">★</b> true source</span>`,
+    `<span><i style="border:1px dashed ${C["ink-2"]};border-radius:50%"></i>arrival zone</span>`,
+    `<span><i style="background:${C.muted};height:2px;vertical-align:3px"></i>message link</span>`,
+    `<span><i style="background:${C.wall}"></i>wall</span>`,
+  ].join("");
+
+  const labels = ["Tick", "Agents at source", "Closest agent", "Best guess off by", "Messages this tick",
+    "Map explored", "Energy used", "Energy per agent"];
+  if (n > 1) labels.unshift("Outcome");
+  const head = n > 1 ? `<tr><td></td>${r.panes.map(p => `<th>${p.comm}</th>`).join("")}</tr>` : "";
+  $("status").innerHTML = head + labels.map(l => `<tr><td>${l}</td>${r.panes.map(() => "<td></td>").join("")}</tr>`).join("");
+  r.cells = [...$("status").querySelectorAll("tr")].slice(n > 1 ? 1 : 0).map(tr => [...tr.querySelectorAll("td")].slice(1));
+  r.shownTick = -1;
+}
+
+function renderField(s) {
+  const off = document.createElement("canvas");
+  off.width = s.w; off.height = s.h;
+  const ctx = off.getContext("2d"), img = ctx.createImageData(s.w, s.h);
+  const vals = s.field.flat().filter(v => v !== null);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const stops = [C.surface, "#4a2414", "#eb6834"].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const v = s.field[y][x], i = 4 * (y * s.w + x);
+    let rgb;
+    if (v === null) rgb = stops[0];
+    else {
+      const t = (v - lo) / (hi - lo || 1) * 2, k = Math.min(1, Math.floor(t)), f = t - k;
+      rgb = stops[k].map((c, j) => c + (stops[k + 1][j] - c) * f);
+    }
+    img.data.set([...rgb, 255], i);
+  }
+  ctx.putImageData(img, 0, 0);
+  return off;
+}
+
+function fitMaps() {
+  if (!run || !run.panes[0]?.canvas) return;
+  const maps = $("maps"), n = run.panes.length;
+  const rows = n === 1 ? 1 : 2, cols = n === 1 ? 1 : n / 2;
+  const avail = innerWidth <= 1100 ? Infinity : maps.clientHeight;
+  const side = Math.max(160, Math.min(maps.clientWidth / cols - 10, avail / rows - 10));
+  maps.style.gridTemplateColumns = `repeat(${cols}, ${side}px)`;
+  const dpr = window.devicePixelRatio || 1;
+  for (const pane of run.panes) {
+    pane.canvas.width = pane.canvas.height = Math.round(side * dpr);
+    pane.size = side;
+  }
+}
+new ResizeObserver(fitMaps).observe($("maps"));
+
+// -- mouse on the map ---------------------------------------------------
+function cellAt(pane, e) {
+  const s = run.setup, rect = pane.canvas.getBoundingClientRect();
+  const fx = (e.clientX - rect.left) / rect.width * s.w - 0.5, fy = (e.clientY - rect.top) / rect.height * s.h - 0.5;
+  return { fx, fy };
+}
+
+function nearestFree({ fx, fy }) {
+  const s = run.setup;
+  let best = null, bestD = Infinity;
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    if (s.wallSet.has(y * s.w + x)) continue;
+    const d = (x - fx) ** 2 + (y - fy) ** 2;
+    if (d < bestD) { bestD = d; best = [x, y]; }
+  }
+  return best;
+}
+
+function onPress(pane, e) {
+  if (!run?.setup || e.button !== 0) return;
+  const at = cellAt(pane, e), [sx, sy] = view.source;
+  if ((at.fx - sx) ** 2 + (at.fy - sy) ** 2 <= 2.5 ** 2) {
+    drag = { pane, cell: view.source };
+    pane.canvas.setPointerCapture(e.pointerId);
+    pane.canvas.onpointermove = ev => { drag.cell = nearestFree(cellAt(pane, ev)); };
+    pane.canvas.onpointerup = () => {
+      pane.canvas.onpointermove = pane.canvas.onpointerup = null;
+      view.source = drag.cell;
+      drag = null;
+      startRun();
+    };
+  } else if (view.spawnMode) {
+    view.spawnCentre = nearestFree(at);
+    startRun();
+  }
+}
+
+// -- drawing -------------------------------------------------------------
+const frameAt = (pane, t) => pane.frames[Math.min(t, pane.frames.length - 1)];
+
+function star(ctx, x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+  }
+  ctx.closePath();
+}
+
+function drawPane(pane, p) {
+  const s = run.setup, ctx = pane.canvas.getContext("2d");
+  const dpr = pane.canvas.width / pane.size, cs = pane.size / s.w, small = run.panes.length > 1 ? 0.6 : 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(s.background, 0, 0, pane.size, pane.size);
+  ctx.fillStyle = C.wall;
+  for (const [x, y] of s.walls) ctx.fillRect(x * cs, y * cs, cs + 0.5, cs + 0.5);
+  const X = v => (v + 0.5) * cs;
+
+  const t0 = Math.floor(p), frac = p - t0;
+  const a = frameAt(pane, t0), b = frameAt(pane, t0 + 1);
+  // Agents move one whole cell per tick. Drawing them part-way between two ticks
+  // is presentation only: the simulation has already decided both endpoints.
+  const pos = a.pos.map((q, i) => [q[0] + (b.pos[i][0] - q[0]) * frac, q[1] + (b.pos[i][1] - q[1]) * frac]);
+  const tick = b.rec.tick;
+  const live = s.fault !== "none" && tick >= s.onset;
+  const color = FAULT_COLORS[s.fault] || C.faulty;
+  const broken = pos.map((_, i) => live && pane.faulty.has(i));
+
+  const src = drag ? drag.cell : view.source;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = C["ink-2"]; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(X(src[0]), X(src[1]), (s.arrival_radius + 0.5) * cs, 0, 2 * Math.PI); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = C.agent; ctx.lineWidth = 1.5 * small;
+  for (const [x, y] of s.start_cells) ctx.strokeRect(X(x) - cs * 0.45, X(y) - cs * 0.45, cs * 0.9, cs * 0.9);
+
+  ctx.strokeStyle = live && (s.fault === "stale" || s.fault === "lossy") ? C.faulty : C.muted;
+  ctx.globalAlpha = 0.5; ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (const [i, j] of b.links) { ctx.moveTo(X(pos[i][0]), X(pos[i][1])); ctx.lineTo(X(pos[j][0]), X(pos[j][1])); }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.lineWidth = 1.8 * small; ctx.lineCap = "round";
+  const from = Math.max(0, t0 - TRAIL + 2);
+  pos.forEach((cur, i) => {
+    const pts = [];
+    for (let t = from; t <= t0; t++) pts.push(frameAt(pane, t).pos[i]);
+    pts.push(cur);
+    ctx.strokeStyle = broken[i] ? color : C.agent;
+    for (let j = 1; j < pts.length; j++) {
+      ctx.globalAlpha = 0.65 * j / pts.length;
+      ctx.beginPath(); ctx.moveTo(X(pts[j - 1][0]), X(pts[j - 1][1])); ctx.lineTo(X(pts[j][0]), X(pts[j][1])); ctx.stroke();
+    }
+  });
+  ctx.globalAlpha = 1;
+
+  pos.forEach((q, i) => {
+    ctx.beginPath();
+    ctx.arc(X(q[0]), X(q[1]), (broken[i] ? 0.62 : 0.47) * cs * Math.max(small, 0.8), 0, 2 * Math.PI);
+    ctx.fillStyle = broken[i] ? color : C.agent; ctx.fill();
+    ctx.strokeStyle = broken[i] ? C.ink : C.surface; ctx.lineWidth = 1.5 * small; ctx.stroke();
+  });
+
+  const [gx, gy] = b.guess, r = cs * 0.75;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8 * small;
+  ctx.beginPath(); ctx.moveTo(X(gx), X(gy) - r); ctx.lineTo(X(gx) + r, X(gy)); ctx.lineTo(X(gx), X(gy) + r); ctx.lineTo(X(gx) - r, X(gy)); ctx.closePath(); ctx.stroke();
+
+  star(ctx, X(src[0]), X(src[1]), cs * 1.3 * Math.max(small, 0.8));
+  ctx.fillStyle = C.found; ctx.fill(); ctx.strokeStyle = C.surface; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = C.ink; ctx.font = `bold ${run.panes.length > 1 ? 10 : 12}px system-ui`; ctx.textAlign = "center";
+  ctx.fillText("source", X(src[0]), X(src[1]) - cs * 1.8);
+}
+
+function drawChart(canvas, key, p, ymax, hline) {
+  const s = run.setup, w = canvas.clientWidth, h = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const L = 34, R = 6, T = 6, B = 18, pw = w - L - R, ph = h - T - B;
+  const X = t => L + t / s.max_ticks * pw, Y = v => T + ph - v / ymax * ph;
+  ctx.font = "10px system-ui"; ctx.fillStyle = C.muted; ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let i = 0; i <= 4; i++) {
+    const v = ymax * i / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - R, y); ctx.stroke();
+    ctx.fillText(v >= 100 ? Math.round(v).toLocaleString() : +v.toFixed(1), L - 4, y);
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let t = 0; t <= s.max_ticks; t += s.max_ticks / 4) ctx.fillText(t, X(t), h - B + 4);
+  if (hline) {
+    ctx.strokeStyle = C.good; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(L, Y(hline)); ctx.lineTo(w - R, Y(hline)); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = C.good; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText(`converged at ${hline}`, w - R, Y(hline) - 2);
+  }
+  ctx.lineWidth = 2;
+  for (const pane of run.panes) {
+    const end = Math.min(p, pane.frames.length - 1), t0 = Math.floor(end);
+    ctx.strokeStyle = MODE_COLORS[pane.comm]; ctx.setLineDash(MODE_DASHES[pane.comm]);
+    ctx.beginPath();
+    for (let t = 0; t <= t0; t++) ctx.lineTo(X(t), Y(pane.frames[t].rec[key]));
+    if (end > t0) {
+      const v0 = pane.frames[t0].rec[key], v1 = pane.frames[t0 + 1].rec[key];
+      ctx.lineTo(X(end), Y(v0 + (v1 - v0) * (end - t0)));
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+function outcome(pane, f) {
+  if (f.conv !== null) return `done @${f.conv}`;
+  if (f.found) return "found";
+  return f.rec.tick >= run.setup.max_ticks ? "timed out" : "searching";
+}
+
+function renderStatus(t) {
+  const s = run.setup, compact = run.panes.length > 1;
+  run.panes.forEach((pane, col) => {
+    const f = frameAt(pane, t), rec = f.rec;
+    const texts = [
+      compact ? `${rec.tick}` : `${rec.tick} / ${s.max_ticks}`,
+      `${rec.n_arrived} / ${rec.n_active}${compact ? "" : `   (need ${s.need})`}`,
+      `${rec.min_distance} steps`,
+      `${rec.belief_error} steps`,
+      `${rec.n_messages}`,
+      `${Math.round(100 * rec.cells_explored / s.free_cells)}%`,
+      rec.energy_used.toLocaleString(undefined, { maximumFractionDigits: compact ? 0 : 1 }),
+      (rec.energy_used / f.pos.length).toFixed(1),
+    ];
+    if (compact) texts.unshift(outcome(pane, f));
+    texts.forEach((txt, row) => run.cells[row][col].textContent = txt);
+  });
+  const banner = $("banner"), sub = $("banner-sub");
+  if (compact) {
+    banner.textContent = `Comparing ${run.panes.length} modes`; banner.style.color = C.ink;
+    sub.textContent = `need ${s.need} agents · same map, one seed: a picture, not a result`;
+    return;
+  }
+  const f = frameAt(run.panes[0], t), rec = f.rec;
+  const [text, color, detail] =
+    f.conv !== null ? [`Converged at tick ${f.conv}`, C.good, `${rec.n_arrived} of ${rec.n_active} active agents reached the source`]
+    : f.found ? ["Source found, swarm gathering", C.found, `first reached by agent ${f.found[1]} at tick ${f.found[0]}`]
+    : rec.tick >= s.max_ticks ? ["Out of time", C.faulty, `no agent reached the source in ${s.max_ticks} ticks`]
+    : ["Searching", C.ink, "no agent has reached the source yet"];
+  banner.textContent = text; banner.style.color = color; sub.textContent = detail;
+}
+
+function loop(ts) {
+  const dt = lastTs === null ? 0 : Math.min(0.1, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (run?.setup && run.panes[0].canvas) {
+    const rate = dt * TICKS_PER_SECOND * speed;
+    if (!paused) playhead = Math.min(playhead + rate, run.last);
+    else if (stepTo !== null) {
+      playhead = Math.min(playhead + Math.max(rate, dt * TICKS_PER_SECOND), stepTo, run.last);
+      if (playhead >= stepTo) stepTo = null;
+    }
+    for (const pane of run.panes) drawPane(pane, playhead);
+    const t = Math.floor(playhead);
+    if (t !== run.shownTick) { renderStatus(t); run.shownTick = t; }
+    const s = run.setup;
+    const top = Math.max(...run.panes.map(pane => frameAt(pane, t + 1).rec.energy_used));
+    while (top > s.energyMax) s.energyMax *= 2;
+    drawChart($("c-arrived"), "n_arrived", playhead, P.agents + 0.5, s.need);
+    drawChart($("c-dist"), "mean_distance", playhead, s.distMax);
+    drawChart($("c-energy"), "energy_used", playhead, s.energyMax);
+  }
+  requestAnimationFrame(loop);
+}
+
+buildPanel();
+startRun();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

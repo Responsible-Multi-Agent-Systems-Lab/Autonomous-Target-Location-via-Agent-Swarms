@@ -50,16 +50,16 @@ Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest -q                        # 55 tests
+.venv/Scripts/python -m pytest -q                        # 63 tests
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
-.venv/Scripts/python -m swarm.visualize --comm C --failure byzantine --n-faulty 2
-.venv/Scripts/python start.py --seed 3                   # the live view, from any Python
+.venv/Scripts/python start.py --seed 3                   # the live view in the browser, from any Python
+.venv/Scripts/python -m swarm.web --comm C --failure byzantine --n-faulty 2
 
 # each agent starts on a random free cell along the grid's edge, fixed by --seed
-.venv/Scripts/python -m swarm.visualize --comm A --failure none --n-faulty 2 --agents 12 --seed 4
+.venv/Scripts/python -m swarm.web --comm A --failure none --n-faulty 2 --agents 12 --seed 4
 ```
 
-`python -m swarm.sweep --help` and `python -m swarm.visualize --help` list every knob.
+`python -m swarm.sweep --help` and `python -m swarm.web --help` list every knob.
 
 The live view has a control panel for every input of a run: communication mode,
 fault and its severity, number of faulty agents, fault start, agent count, comm
@@ -68,7 +68,8 @@ the slider is released. "Compare with" runs a second mode, or all four, on the
 same seed; that is a picture of one map, not a result. Pause, Step and Speed
 control playback. Add `--compare B` or `--compare all` to start in that view.
 Drag the star to move the source, and pick "click map to place" to spawn the
-swarm around a clicked cell. The window scales itself to fit the screen.
+swarm around a clicked cell. The page opens at http://127.0.0.1:8765/; the
+Python process runs every tick and the page only animates between ticks it was sent.
 
 Each step costs energy, and each transmission costs the sender energy per
 listener in range, even if the message is lost. Energy is measured only: it never
@@ -145,9 +146,11 @@ swarm/
   failures.py     the fault injection layer
   simulation.py   the tick, the four comm modes, the metrics
   sweep.py        headless experiment runner -> CSV
-  visualize.py    live view: control panel, playback, side-by-side comparison
+  web.py          live view server: runs the simulation, streams each tick to the page
+  web.html        live view page: canvas map, control panel, charts, side-by-side comparison
+  visualize.py    GIF export (--save)
 start.py          launches the live view under the project venv
-tests/            55 tests
+tests/            63 tests
 progress/         the write-up, the figure, and what changed
 results/          sweep output
 docs/             literature tables, the proposal, and the original design plan

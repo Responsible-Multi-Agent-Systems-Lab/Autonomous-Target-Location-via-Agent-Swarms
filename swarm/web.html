@@ -77,6 +77,8 @@ td + td, th { padding-left: 10px; white-space: nowrap; text-align: right; font-w
   <h3>Spawn</h3>
   <div id="spawn"></div>
   <div id="spawn-hint" class="hint" hidden>click an empty cell on the map</div>
+  <h3>Search mode</h3>
+  <div id="search"></div>
   <div class="slider"><div><span>Speed</span><b id="speed-val">1.00x</b></div>
     <input id="speed" type="range" min="0.25" max="8" step="0.25" value="1"></div>
   <div class="buttons">
@@ -195,6 +197,10 @@ function buildPanel() {
     $("spawn-hint").hidden = !view.spawnMode;
     if (!view.spawnMode) { view.spawnCentre = null; startRun(true); }
   });
+
+  // Search mode radios
+  if (!P.search) P.search = "pso";
+  radios($("search"), "search", ["pso", "bfs", "dfs"], P.search, m => m.toUpperCase(), m => set("search", m));
 
   $("speed").addEventListener("input", e => { speed = +e.target.value; $("speed-val").textContent = speed.toFixed(2) + "x"; });
   $("pause").onclick = togglePause;

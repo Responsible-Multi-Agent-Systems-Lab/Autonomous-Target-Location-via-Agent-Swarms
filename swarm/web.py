@@ -79,7 +79,14 @@ def build_sims(p: dict) -> list[Simulation]:
         starts = cluster_start_cells(grid, spawn, n) if spawn else boundary_start_positions(grid, n, random.Random())
     # The first run fixes source and starts, so every pane faces the same problem.
     first = make(comms[0], starts)
-    return [first, *(make(c, first.start_cells) for c in comms[1:])]
+    search_mode = p.get("search", "pso")
+    first.field._search_mode = search_mode
+    result = [first]
+    for c in comms[1:]:
+        s = make(c, first.start_cells)
+        s.field._search_mode = search_mode
+        result.append(s)
+    return result
 
 
 def comm_pairs(sim: Simulation) -> list[tuple[int, int]]:
@@ -205,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--search", default="pso", choices=["pso", "bfs", "dfs"],
+                   help="search mode when outside gradient zone")
     args = p.parse_args(argv)
 
     if args.seed is None:
@@ -214,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         "comm_radius": args.comm_radius, "failure": args.failure, "n_faulty": args.n_faulty,
         "onset": args.onset, "inflation": args.inflation, "bias": args.bias, "delay": args.delay,
         "loss_prob": args.loss_prob, "move_cost": args.move_cost, "message_cost": args.message_cost,
-        "seed": args.seed, "ticks": args.ticks,
+        "seed": args.seed, "ticks": args.ticks, "search": args.search,
     }
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(defaults))
     url = f"http://127.0.0.1:{args.port}/"

@@ -146,44 +146,59 @@ class Agent:
         if self.rng.random() < self.epsilon:
             target = self.rng.choice(neighbours)
         else:
-            pb_dist = self.grid.bfs_distances(self.personal_best_position)
-            bb_dist = self.grid.bfs_distances(self.believed_best_position)
-            cx, cy = self.position
-            here_pb = pb_dist.get(self.position, 0)
-            here_bb = bb_dist.get(self.position, 0)
-            # Only chase a remembered or reported cell while it is meaningfully
-            # better than where the agent already stands. Without this gate the
-            # agent is pinned to its own starting cell, which is its own first
-            # personal best, and the swarm never leaves the corner.
-            pull_pb = 1.0 if (
-                self.personal_best_position != self.position
-                and self.personal_best_reading > self.last_reading + self.pull_margin
-            ) else 0.0
-            pull_bb = 1.0 if (
-                self.believed_best_position != self.position
-                and self.believed_best_reading > self.last_reading + self.pull_margin
-            ) else 0.0
-            scored = []
-            for n in neighbours:
-                momentum = 1.0 if self.last_move_direction == (n[0] - cx, n[1] - cy) else 0.0
-                # Attraction is the distance this step saves, not 1/(1+d). The
-                # reciprocal form is almost flat once a target is more than a few
-                # cells away, so sensor noise outweighs it and the agent drifts off
-                # a target it is actively trying to reach.
-                toward_pb = pull_pb * (here_pb - pb_dist.get(n, here_pb + 1))
-                toward_bb = pull_bb * (here_bb - bb_dist.get(n, here_bb + 1))
-                # Local sensing: the agent samples the adjacent cell, noise and all.
-                sensed = (field.value_at(n) + bias) / field.t_max
-                score = (
-                    self.w * momentum
-                    + self.c1 * toward_pb
-                    + self.c2 * toward_bb
-                    + self.g * sensed
-                )
-                scored.append((score, n))
-            best = max(s for s, _ in scored)
-            # Random tie-break: iteration order is a direction bias, not a decision.
-            target = self.rng.choice([n for s, n in scored if s == best])
+            # If we are outside the gradient zone, fall back to a simple distance‑to‑source
+            # greedy move (effectively BFS/DFS toward the source). This uses the pre‑computed
+            # geodesic distances in the ScalarField. When the gradient is zero we cannot rely
+            # on sensed values, so we move to the neighbour that minimizes the distance to the
+            # source.
+            if not field.in_gradient_zone(self.position):
+                # Choose neighbour based on selected search mode.
+                mode = getattr(field, "_search_mode", "pso")
+                if mode == "dfs":
+                    # farthest neighbour (greedy depth-first like)
+                    best_n = max(neighbours, key=lambda n: field.distance_to_source(n))
+                else:  # bfs or default
+                    best_n = min(neighbours, key=lambda n: field.distance_to_source(n))
+                target = best_n
+            else:
+                pb_dist = self.grid.bfs_distances(self.personal_best_position)
+                bb_dist = self.grid.bfs_distances(self.believed_best_position)
+                cx, cy = self.position
+                here_pb = pb_dist.get(self.position, 0)
+                here_bb = bb_dist.get(self.position, 0)
+                # Only chase a remembered or reported cell while it is meaningfully
+                # better than where the agent already stands. Without this gate the
+                # agent is pinned to its own starting cell, which is its own first
+                # personal best, and the swarm never leaves the corner.
+                pull_pb = 1.0 if (
+                    self.personal_best_position != self.position
+                    and self.personal_best_reading > self.last_reading + self.pull_margin
+                ) else 0.0
+                pull_bb = 1.0 if (
+                    self.believed_best_position != self.position
+                    and self.believed_best_reading > self.last_reading + self.pull_margin
+                ) else 0.0
+                scored = []
+                for n in neighbours:
+                    momentum = 1.0 if self.last_move_direction == (n[0] - cx, n[1] - cy) else 0.0
+                    # Attraction is the distance this step saves, not 1/(1+d). The
+                    # reciprocal form is almost flat once a target is more than a few
+                    # cells away, so sensor noise outweighs it and the agent drifts off
+                    # a target it is actively trying to reach.
+                    toward_pb = pull_pb * (here_pb - pb_dist.get(n, here_pb + 1))
+                    toward_bb = pull_bb * (here_bb - bb_dist.get(n, here_bb + 1))
+                    # Local sensing: the agent samples the adjacent cell, noise and all.
+                    sensed = (field.value_at(n) + bias) / field.t_max
+                    score = (
+                        self.w * momentum
+                        + self.c1 * toward_pb
+                        + self.c2 * toward_bb
+                        + self.g * sensed
+                    )
+                    scored.append((score, n))
+                best = max(s for s, _ in scored)
+                # Random tie-break: iteration order is a direction bias, not a decision.
+                target = self.rng.choice([n for s, n in scored if s == best])
 
         self.last_move_direction = (target[0] - self.position[0], target[1] - self.position[1])
         self.position = target

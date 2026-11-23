@@ -60,8 +60,8 @@ def test_field_peaks_at_the_source_and_decays_with_distance():
     grid = Grid(15, 15)
     field = ScalarField(grid, seed=1, source=(7, 7), noise_std=0.0)
     assert field.value_at_deterministic((7, 7)) == pytest.approx(field.t_max)
-    near = field.value_at_deterministic((7, 9))
-    far = field.value_at_deterministic((7, 13))
+    near = field.value_at_deterministic((7, 8))
+    far = field.value_at_deterministic((7, 9))
     assert field.t_max > near > far > 0
 
 

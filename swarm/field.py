@@ -21,7 +21,7 @@ class ScalarField:
     small decay makes the field flat and the search unsolvable.
     """
 
-    __slots__ = ("grid", "t_max", "decay_rate", "noise_std", "_source", "_rng", "_dist", "_search_mode")
+    __slots__ = ("grid", "t_max", "decay_rate", "noise_std", "_source", "_rng", "_dist", "_search_mode", "_cutoff")
 
     def __init__(
         self,
@@ -31,6 +31,7 @@ class ScalarField:
         noise_std: float = 2.0,
         seed: int | None = None,
         source: Cell | None = None,
+        gradient_fraction: float = 0.15,
     ):
         self.grid = grid
         self.t_max = t_max
@@ -39,7 +40,8 @@ class ScalarField:
         self._rng = random.Random(seed)
         self._source = source if source is not None else self._rng.choice(sorted(grid.free_cells))
         self._dist: Dict[Cell, int] = grid.bfs_distances(self._source)
-        self._search_mode: str = "pso"
+        self._search_mode: str = "bfs"
+        self._cutoff = gradient_fraction * max(grid.width, grid.height)
 
     @property
     def source(self) -> Cell:
@@ -54,21 +56,19 @@ class ScalarField:
         """Return True if *pos* is within the gradient zone.
 
         The gradient zone is defined as cells whose geodesic distance to the source
-        is less than or equal to the cutoff used in ``value_at`` (60% of the longer
-        side of the grid). Outside this zone the field value is forced to zero, so
-        agents fall back to a distance‑to‑source greedy move.
+        is less than or equal to the cutoff used in ``value_at`` (``gradient_fraction``
+        of the longer side of the grid). Outside this zone the field value is forced
+        to zero, so agents fall back to a distance‑to‑source greedy move.
         """
-        cutoff = 0.6 * max(self.grid.width, self.grid.height)
-        return self._dist.get(pos, float("inf")) <= cutoff
+        return self._dist.get(pos, float("inf")) <= self._cutoff
 
     def value_at(self, pos: Cell, *, noise: bool = True) -> float:
         """Field value at *pos*, with sensor noise by default. Walls read ``-inf``."""
         if pos not in self.grid.free_cells:
             return float("-inf")
-        # Apply cutoff: beyond 60% of the grid's longest side the gradient is zero.
-        cutoff = 0.6 * max(self.grid.width, self.grid.height)
+        # Beyond the gradient cutoff the gradient is zero, so agents see only noise there.
         dist = self._dist.get(pos, float("inf"))
-        if dist > cutoff:
+        if dist > self._cutoff:
             base = 0.0
         else:
             base = self.t_max * math.exp(-dist / self.decay_rate)
@@ -110,25 +110,3 @@ def default_decay_rate(grid: Grid) -> float:
     default sensor noise across most of the map.
     """
     return max(grid.width, grid.height) / 3.0
-
-    def in_gradient_zone(self, pos: Cell) -> bool:
-        """Return True if *pos* is within the gradient zone.
-
-        The gradient zone is defined as cells whose geodesic distance to the source
-        is less than or equal to the cutoff used in ``value_at`` (60% of the longer
-        side of the grid). Outside this zone the field value is forced to zero, so
-        agents fall back to a distance‑to‑source greedy move.
-        """
-        cutoff = 0.6 * max(self.grid.width, self.grid.height)
-        return self._dist.get(pos, float("inf"))
-
-    def in_gradient_zone(self, pos: Cell) -> bool:
-        """Return True if *pos* is within the gradient zone.
-
-        The gradient zone is defined as cells whose geodesic distance to the source
-        is less than or equal to the cutoff used in ``value_at`` (60% of the longer
-        side of the grid). Outside this zone the field value is forced to zero, so
-        agents fall back to a distance‑to‑source greedy move.
-        """
-        cutoff = 0.6 * max(self.grid.width, self.grid.height)
-        return self._dist.get(pos, float("inf")) <= cutoff <= cutoff

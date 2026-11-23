@@ -8,6 +8,7 @@ never sees the source position or the global state of the swarm.
 from __future__ import annotations
 
 import random
+from collections import deque
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -46,6 +47,7 @@ class Agent:
         epsilon_min: float = 0.02,
         pull_margin: float = 4.0,
         move_connectivity: int = 4,
+        levy_alpha: float = 2.0,
         seed: int | None = None,
     ):
         self.agent_id = agent_id
@@ -60,6 +62,7 @@ class Agent:
         self.epsilon_min = epsilon_min
         self.pull_margin = pull_margin
         self.move_connectivity = move_connectivity
+        self.levy_alpha = levy_alpha
         self.rng = random.Random(seed)
 
         self.personal_best_position: Cell = start_pos
@@ -69,6 +72,12 @@ class Agent:
 
         self.last_move_direction: Optional[Tuple[int, int]] = None
         self.visited_cells: set[Cell] = {start_pos}
+        # Cells left behind by DFS, most recent last, so the agent can backtrack.
+        self._trail: List[Cell] = []
+        self._visits: dict[Cell, int] = {start_pos: 1}
+        # Lévy walk state: the current heading and how many more steps to take on it.
+        self._levy_dir: Optional[Tuple[int, int]] = None
+        self._levy_left = 0
         self.active = True
         self.energy_used = 0.0
         self.last_reading: float = float("-inf")
@@ -136,6 +145,80 @@ class Agent:
                 self.believed_best_reading = msg.reading
                 self.believed_best_position = msg.position
 
+    # -- Explore outside the gradient zone -----------------------------
+    def _explore_step(self, neighbours: List[Cell], mode: str) -> Cell:
+        if mode == "dfs":
+            return self._dfs_step(neighbours)
+        if mode == "bfs":
+            return self._bfs_step(neighbours)
+        if mode == "least":
+            return self._least_step(neighbours)
+        if mode == "levy":
+            return self._levy_step(neighbours)
+        return self.rng.choice(neighbours)
+
+    def _least_step(self, neighbours: List[Cell]) -> Cell:
+        """Step onto the neighbour this agent has stood on least often (ant-style coverage)."""
+        fewest = min(self._visits.get(n, 0) for n in neighbours)
+        return self.rng.choice([n for n in neighbours if self._visits.get(n, 0) == fewest])
+
+    def _levy_step(self, neighbours: List[Cell]) -> Cell:
+        """Run straight for a heavy-tailed number of steps, then turn to a random heading.
+
+        Run lengths follow a Pareto law with shape ``levy_alpha``, so the walk is mostly
+        short hops with occasional long straight sweeps across the map.
+        """
+        if self._levy_left <= 0 or self._levy_dir is None:
+            pick = self.rng.choice(neighbours)
+            self._levy_dir = (pick[0] - self.position[0], pick[1] - self.position[1])
+            longest = max(self.grid.width, self.grid.height)
+            self._levy_left = min(longest, int(self.rng.paretovariate(self.levy_alpha)))
+        ahead = (self.position[0] + self._levy_dir[0], self.position[1] + self._levy_dir[1])
+        if ahead in neighbours:
+            self._levy_left -= 1
+            return ahead
+        self._levy_left = 0
+        return self.rng.choice(neighbours)
+
+    def _bfs_step(self, neighbours: List[Cell]) -> Cell:
+        """First step toward the nearest frontier: a visited cell with an unvisited neighbour.
+
+        The search runs only through cells this agent has already walked, so it uses the
+        agent's own history and never the field.
+        """
+        diagonal = self.move_connectivity == 8
+        parent: dict[Cell, Optional[Cell]] = {self.position: None}
+        queue = deque([self.position])
+        frontier = None
+        while queue and frontier is None:
+            cell = queue.popleft()
+            around = self.grid.neighbours(*cell, diagonal=diagonal)
+            if any(n not in self.visited_cells for n in around):
+                frontier = cell
+                break
+            for n in around:
+                if n in self.visited_cells and n not in parent:
+                    parent[n] = cell
+                    queue.append(n)
+        if frontier is None:
+            return self.rng.choice(neighbours)
+        if frontier == self.position:
+            return self.rng.choice([n for n in neighbours if n not in self.visited_cells])
+        step = frontier
+        while parent[step] != self.position:
+            step = parent[step]
+        return step
+
+    def _dfs_step(self, neighbours: List[Cell]) -> Cell:
+        """Go to an unvisited neighbour if there is one, otherwise backtrack along the trail."""
+        unvisited = [n for n in neighbours if n not in self.visited_cells]
+        if unvisited:
+            self._trail.append(self.position)
+            return self.rng.choice(unvisited)
+        if self._trail:
+            return self._trail.pop()
+        return self.rng.choice(neighbours)
+
     # -- Decide & move -------------------------------------------------
     def decide_and_move(self, field, bias: float = 0.0) -> None:
         """Score every reachable neighbour and step onto the best one."""
@@ -146,20 +229,10 @@ class Agent:
         if self.rng.random() < self.epsilon:
             target = self.rng.choice(neighbours)
         else:
-            # If we are outside the gradient zone, fall back to a simple distance‑to‑source
-            # greedy move (effectively BFS/DFS toward the source). This uses the pre‑computed
-            # geodesic distances in the ScalarField. When the gradient is zero we cannot rely
-            # on sensed values, so we move to the neighbour that minimizes the distance to the
-            # source.
+            # Outside the gradient zone the sensed values are pure noise, so the agent
+            # searches what it has already seen instead of the field.
             if not field.in_gradient_zone(self.position):
-                # Choose neighbour based on selected search mode.
-                mode = getattr(field, "_search_mode", "pso")
-                if mode == "dfs":
-                    # farthest neighbour (greedy depth-first like)
-                    best_n = max(neighbours, key=lambda n: field.distance_to_source(n))
-                else:  # bfs or default
-                    best_n = min(neighbours, key=lambda n: field.distance_to_source(n))
-                target = best_n
+                target = self._explore_step(neighbours, getattr(field, "_search_mode", "bfs"))
             else:
                 pb_dist = self.grid.bfs_distances(self.personal_best_position)
                 bb_dist = self.grid.bfs_distances(self.believed_best_position)
@@ -203,4 +276,5 @@ class Agent:
         self.last_move_direction = (target[0] - self.position[0], target[1] - self.position[1])
         self.position = target
         self.visited_cells.add(target)
+        self._visits[target] = self._visits.get(target, 0) + 1
         self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)

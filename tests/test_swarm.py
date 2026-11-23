@@ -399,3 +399,65 @@ def test_without_communication_only_moves_cost_energy():
                      move_cost=1.0, message_cost=5.0, seed=2)
     record = sim.run_tick()
     assert record.energy_used == sum(a.position != s for a, s in zip(sim.agents, sim.start_cells))
+
+
+class _BlindField:
+    """A field outside the gradient zone that fails loudly if an agent asks for the source distance."""
+
+    def __init__(self, mode):
+        self._search_mode = mode
+
+    def in_gradient_zone(self, pos):
+        return False
+
+    def distance_to_source(self, pos):
+        raise AssertionError("agent read the source distance outside the gradient zone")
+
+
+@pytest.mark.parametrize("mode", ["bfs", "dfs", "random", "least", "levy"])
+def test_outside_the_gradient_zone_agents_never_read_the_source(mode):
+    grid = Grid(10, 10)
+    agent = Agent(0, (5, 5), grid, epsilon=0.0, seed=1)
+    field = _BlindField(mode)
+    for _ in range(50):
+        agent.decide_and_move(field)
+    assert len(agent.visited_cells) > 1
+
+
+def test_dfs_backtracks_out_of_a_dead_end():
+    grid = Grid(3, 1)
+    agent = Agent(0, (0, 0), grid, epsilon=0.0, seed=1)
+    field = _BlindField("dfs")
+    path = []
+    for _ in range(3):
+        agent.decide_and_move(field)
+        path.append(agent.position)
+    assert path == [(1, 0), (2, 0), (1, 0)]
+
+
+def test_bfs_heads_for_the_nearest_unexplored_frontier():
+    grid = Grid(5, 1)
+    agent = Agent(0, (0, 0), grid, epsilon=0.0, seed=1)
+    agent.visited_cells = {(0, 0), (1, 0), (2, 0), (3, 0)}
+    assert agent._bfs_step(grid.neighbours(0, 0)) == (1, 0)
+    agent.position = (3, 0)
+    assert agent._bfs_step(grid.neighbours(3, 0)) == (4, 0)
+
+
+def test_least_visited_steps_onto_the_neighbour_stood_on_least():
+    grid = Grid(3, 1)
+    agent = Agent(0, (1, 0), grid, epsilon=0.0, seed=1)
+    agent._visits = {(0, 0): 3, (1, 0): 1, (2, 0): 1}
+    assert agent._least_step(grid.neighbours(1, 0)) == (2, 0)
+
+
+def test_levy_walk_keeps_a_heading_for_a_run():
+    grid = Grid(20, 20)
+    agent = Agent(0, (10, 10), grid, epsilon=0.0, levy_alpha=1.5, seed=3)
+    field = _BlindField("levy")
+    headings = []
+    for _ in range(30):
+        before = agent.position
+        agent.decide_and_move(field)
+        headings.append((agent.position[0] - before[0], agent.position[1] - before[1]))
+    assert any(a == b != (0, 0) for a, b in zip(headings, headings[1:]))

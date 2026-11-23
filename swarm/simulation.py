@@ -8,6 +8,7 @@ condition, so every stochastic component draws from a seed derived here.
 from __future__ import annotations
 
 import csv
+import math
 import random
 from dataclasses import dataclass, asdict
 from typing import Any, Dict, List, Optional
@@ -20,24 +21,40 @@ from swarm.grid import Grid, Cell, generate_sparse_walls, line_of_sight
 COMM_MODES = ("none", "A", "B", "C")
 
 
-def boundary_start_positions(grid: Grid, n: int, rng: random.Random) -> List[Cell]:
-    """*n* distinct free cells drawn at random from the outer edge of the grid.
+def station_start_positions(grid: Grid, n: int, rng: random.Random, num_stations: int = 6) -> List[Cell]:
+    """*n* distinct free cells, grouped around *num_stations* stations spread evenly over the grid.
 
-    Walls can occupy edge cells, so if the outer ring holds fewer than *n* free
-    cells the next ring inwards is added, and so on, rather than stacking agents.
+    The stations sit on the lattice of cell centres whose shape best matches the grid's
+    aspect ratio, each snapped to its nearest free cell. Agents are dealt round-robin to
+    the stations and take the free cells geodesically nearest their station, so the swarm
+    starts in clusters across the map rather than on the edge.
     """
-    def ring(c: Cell) -> int:
-        return min(c[0], c[1], grid.width - 1 - c[0], grid.height - 1 - c[1])
-
     if n > len(grid.free_cells):
         raise ValueError(f"Grid has fewer than {n} free cells.")
+    rows, cols = min(
+        ((r, num_stations // r) for r in range(1, num_stations + 1) if num_stations % r == 0),
+        key=lambda rc: abs(math.log(rc[1] / rc[0]) - math.log(grid.width / grid.height)),
+    )
+    free = sorted(grid.free_cells)
+    stations = [
+        min(free, key=lambda c: (c[0] - (col + 0.5) * grid.width / cols) ** 2
+                              + (c[1] - (row + 0.5) * grid.height / rows) ** 2)
+        for row in range(rows)
+        for col in range(cols)
+    ]
     chosen: List[Cell] = []
-    depth = 0
-    while len(chosen) < n:
-        layer = sorted(c for c in grid.free_cells if ring(c) == depth)
-        chosen.extend(rng.sample(layer, min(len(layer), n - len(chosen))))
-        depth += 1
-    # Agent ids decide which agents are faulty, so the id order must not encode the ring.
+    taken: set = set()
+    for i, station in enumerate(stations):
+        dist = grid.bfs_distances(station)
+        # Shuffle before the stable sort so equidistant cells are tie-broken by the seed, not by set order.
+        order = list(free)
+        rng.shuffle(order)
+        order.sort(key=lambda c: dist.get(c, math.inf))
+        share = n // len(stations) + (i < n % len(stations))
+        picked = [c for c in order if c not in taken][:share]
+        taken.update(picked)
+        chosen.extend(picked)
+    # Agent ids decide which agents are faulty, so the id order must not encode the station.
     rng.shuffle(chosen)
     return chosen
 
@@ -90,6 +107,7 @@ class Simulation:
         communication_mode: str = "C",
         arrival_radius: int = 3,
         source_distance_fraction: float = 0.6,
+        num_stations: int = 6,
         source: Cell | None = None,
         start_cells: List[Cell] | None = None,
         convergence_fraction: float = 0.8,
@@ -119,7 +137,9 @@ class Simulation:
         # Start first, then place the source far from every agent: a source next to
         # any start makes every condition converge immediately and measure nothing.
         if start_cells is None:
-            start_cells = boundary_start_positions(self.grid, num_agents, random.Random(seed))
+            start_cells = station_start_positions(
+                self.grid, num_agents, random.Random(seed), num_stations
+            )
         elif len(start_cells) != num_agents or not set(start_cells) <= self.grid.free_cells:
             raise ValueError(f"Need {num_agents} start cells, all free.")
         self.start_cells = list(start_cells)

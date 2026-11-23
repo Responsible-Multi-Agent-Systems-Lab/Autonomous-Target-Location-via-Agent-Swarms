@@ -8,6 +8,7 @@ Run from the repository root: the modules import each other by bare name.
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
@@ -15,7 +16,7 @@ from swarm.agent import Agent, Message
 from swarm.failures import FailureModel
 from swarm.field import ScalarField, choose_distant_source, default_decay_rate
 from swarm.grid import Grid, generate_sparse_walls, line_of_sight
-from swarm.simulation import COMM_MODES, Simulation, boundary_start_positions
+from swarm.simulation import COMM_MODES, Simulation, station_start_positions
 
 
 # -- grid ---------------------------------------------------------------
@@ -198,18 +199,28 @@ def test_an_explicit_source_overrides_placement_and_must_be_free():
         Simulation(30, 30, num_agents=4, seed=6, source=wall)
 
 
-def test_agents_start_on_distinct_boundary_cells():
+def test_agents_start_on_distinct_cells_grouped_at_stations():
     sim = Simulation(30, 30, num_agents=12, seed=6)
     positions = [a.position for a in sim.agents]
     assert len(set(positions)) == len(positions)
-    assert all(x in (0, 29) or y in (0, 29) for x, y in positions)
+    assert len(set(positions)) == 12
+    assert set(positions) <= sim.grid.free_cells
 
 
-def test_boundary_starts_depend_on_the_seed():
+def test_station_starts_depend_on_the_seed():
     def starts(seed):
         return Simulation(30, 30, num_agents=12, seed=seed).start_cells
     assert starts(6) == starts(6)
     assert starts(6) != starts(7)
+
+
+def test_stations_spread_across_the_grid_not_the_edge():
+    grid = Grid(40, 40)
+    starts = station_start_positions(grid, 6, random.Random(1))
+    assert len(set(starts)) == 6
+    assert {c[0] * 3 // 40 for c in starts} == {0, 1, 2}
+    assert {c[1] * 2 // 40 for c in starts} == {0, 1}
+    assert any(min(c[0], c[1], 39 - c[0], 39 - c[1]) >= 5 for c in starts)
 
 
 def test_explicit_start_cells_override_placement_and_must_be_free():
@@ -222,12 +233,9 @@ def test_explicit_start_cells_override_placement_and_must_be_free():
         Simulation(30, 30, num_agents=3, seed=6, start_cells=[*cells[:2], next(iter(sim.grid.walls))])
 
 
-def test_boundary_starts_move_inwards_when_the_edge_is_too_small():
-    import random
-
-    positions = boundary_start_positions(Grid(4, 4), 14, random.Random(1))
+def test_stations_fill_a_small_grid_without_stacking_agents():
+    positions = station_start_positions(Grid(4, 4), 14, random.Random(1))
     assert len(set(positions)) == 14
-    assert sum(1 for x, y in positions if 0 < x < 3 and 0 < y < 3) == 2
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():

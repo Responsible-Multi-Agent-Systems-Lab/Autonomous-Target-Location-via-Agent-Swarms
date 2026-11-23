@@ -11,7 +11,8 @@ from swarm.visualize import SUBFRAMES, SwarmVisualizer, cluster_start_cells
 
 def make_view(**overrides):
     params = dict(grid=20, agents=6, comm="C", compare="off", comm_radius=8.0, failure="byzantine", n_faulty=2,
-                  onset=0, inflation=1.5, bias=30.0, delay=5, loss_prob=0.5, move_cost=1.0, message_cost=0.1, seed=3)
+                  onset=0, inflation=1.5, bias=30.0, delay=5, loss_prob=0.5, move_cost=1.0, message_cost=0.1, seed=3,
+                  search="bfs")
     view = SwarmVisualizer({**params, **overrides}, 400)
     view._animate(blit=True)
     return view
@@ -120,3 +121,10 @@ def test_cluster_starts_surround_the_clicked_cell():
     centre = sorted(grid.free_cells)[len(grid.free_cells) // 2]
     cells = cluster_start_cells(grid, centre, 5)
     assert len(set(cells)) == 5 and cells[0] == centre
+
+
+def test_the_search_mode_reaches_every_pane_and_changing_it_rebuilds():
+    view = make_view(compare="all")
+    assert all(pane.sim.field._search_mode == "bfs" for pane in view.panes)
+    view._set("search", "dfs")
+    assert all(pane.sim.field._search_mode == "dfs" for pane in view.panes)

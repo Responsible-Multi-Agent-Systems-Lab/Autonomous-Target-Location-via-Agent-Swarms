@@ -71,10 +71,14 @@ class FailureModel:
             return self.bias
         return 0.0
 
-    def corrupt(self, msg: Message, tick: int) -> Message:
+    def corrupt(self, agent: Agent, msg: Message, tick: int) -> Message:
         """Rewrite an outgoing claim. A byzantine agent overstates what it found."""
-        if self.mode == "byzantine" and msg.sender_id in self.faulty_ids and tick >= self.onset_tick:
-            return Message(msg.sender_id, msg.position, msg.reading * self.inflation, msg.tick)
+        if self.mode == "byzantine" and agent.agent_id in self.faulty_ids and tick >= self.onset_tick:
+            # Inflate the liar's own best measurement, not its relayed belief: peers
+            # echo the inflated claim back, and inflating the echo again compounds
+            # the lie without bound (x1.5 per round, 4.8 became 9639 in 40 ticks).
+            return Message(agent.agent_id, agent.personal_best_position,
+                           agent.personal_best_reading * self.inflation, msg.tick)
         return msg
 
     def deliver(self, receiver_id: int, inbox: List[Message], tick: int) -> List[Message]:

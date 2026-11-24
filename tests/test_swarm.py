@@ -296,31 +296,35 @@ def test_a_byzantine_agent_inflates_what_it_broadcasts():
     failure = FailureModel(mode="byzantine", n_faulty=1, inflation=3.0, seed=1)
     agent = Agent(0, (0, 0), Grid(5, 5), seed=1)
     failure.assign([agent])
+    agent.personal_best_reading, agent.personal_best_position = 10.0, (0, 0)
     honest = Message(sender_id=0, position=(0, 0), reading=10.0, tick=1)
-    assert failure.corrupt(honest, tick=1).reading == 30.0
+    assert failure.corrupt(agent, honest, tick=1).reading == 30.0
 
 
-def test_a_byzantine_lie_captures_the_beliefs_of_the_swarm():
-    """A single unverifiable inflated claim should mislead agents that hear it.
+def test_a_byzantine_lie_does_not_compound_through_relayed_echoes():
+    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=1.5, seed=1)
+    sim = Simulation(60, 60, num_agents=4, communication_mode="A", failure=failure, seed=1)
+    liar = sim.agents[next(iter(failure.faulty_ids))]
+    for _ in range(40):
+        sim.run_tick()
+        assert max(a.believed_best_reading for a in sim.agents) <= 1.5 * max(
+            a.personal_best_reading for a in sim.agents) + 1e-9
+    assert liar.believed_best_reading < 1.5 * sim.field.t_max
 
-    Averaged over seeds rather than checked on one, and given enough ticks for the
-    claim to spread: at tick 40 the swarm is still bunched at the start cell and
-    every condition looks the same.
-    """
-    def belief_error(seed, failure):
-        sim = Simulation(
-            40, 40, num_agents=12, communication_mode="A", failure=failure, seed=seed
-        )
-        return sim.run(max_ticks=400, stop_on_convergence=False)["final_belief_error"]
 
-    seeds = range(1, 5)
-    clean = [belief_error(s, None) for s in seeds]
-    lied_to = [
-        belief_error(s, FailureModel(mode="byzantine", n_faulty=1, inflation=4.0, seed=s))
-        for s in seeds
-    ]
-    assert sum(lied_to) / len(lied_to) > sum(clean) / len(clean)
-    assert all(l >= c for l, c in zip(lied_to, clean))
+def test_a_byzantine_lie_outbids_an_agent_standing_on_the_source():
+    """An inflated reading from near the source beats a true one from the source itself."""
+    source, liar_cell, far_cell = (20, 20), (20, 24), (0, 0)
+    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=4.0, seed=1)
+    sim = Simulation(
+        40, 40, wall_density=0.0, num_agents=3, communication_mode="A", failure=failure,
+        seed=1, source=source, start_cells=[source, liar_cell, far_cell],
+    )
+    failure.faulty_ids = frozenset({1})
+    sim.run_tick()
+    listener = sim.agents[2]
+    assert listener.believed_best_position == liar_cell
+    assert listener.believed_best_reading > sim.field.t_max
 
 
 def test_stale_delivery_holds_messages_back_by_the_delay():

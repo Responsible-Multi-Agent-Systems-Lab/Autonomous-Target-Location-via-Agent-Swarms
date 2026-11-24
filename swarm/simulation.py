@@ -202,7 +202,7 @@ class Simulation:
 
         relay = self.communication_mode in ("A", "C")
         claims = [
-            (a, self.failure.corrupt(a.emit(self.tick_count, relay=relay), self.tick_count))
+            (a, self.failure.corrupt(a, a.emit(self.tick_count, relay=relay), self.tick_count))
             for a in self.agents
             if a.active
         ]

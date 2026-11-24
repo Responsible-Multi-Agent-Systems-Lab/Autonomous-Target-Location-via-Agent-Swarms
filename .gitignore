@@ -11,3 +11,5 @@ dist/
 metrics*.csv
 
 # Claude / personal
+
+.claude/worktrees/

@@ -48,6 +48,7 @@ class Agent:
         pull_margin: float = 4.0,
         move_connectivity: int = 4,
         levy_alpha: float = 2.0,
+        signal_threshold: float = 6.0,
         seed: int | None = None,
     ):
         self.agent_id = agent_id
@@ -57,6 +58,7 @@ class Agent:
         self.c1 = c1
         self.c2 = c2
         self.g = g
+        self.signal_threshold = signal_threshold
         self.epsilon = epsilon
         self.epsilon_decay = epsilon_decay
         self.epsilon_min = epsilon_min
@@ -229,9 +231,10 @@ class Agent:
         if self.rng.random() < self.epsilon:
             target = self.rng.choice(neighbours)
         else:
-            # Outside the gradient zone the sensed values are pure noise, so the agent
-            # searches what it has already seen instead of the field.
-            if not field.in_gradient_zone(self.position):
+            # A reading near the noise floor carries no gradient, so the agent searches
+            # what it has already seen instead of the field. The test uses only its own
+            # reading; asking the field whether it is in range would leak the source.
+            if self.last_reading < self.signal_threshold:
                 target = self._explore_step(neighbours, getattr(field, "_search_mode", "bfs"))
             else:
                 pb_dist = self.grid.bfs_distances(self.personal_best_position)

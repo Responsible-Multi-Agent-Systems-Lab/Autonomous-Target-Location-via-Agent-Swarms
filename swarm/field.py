@@ -52,16 +52,6 @@ class ScalarField:
         """Ground-truth geodesic distance from *pos* to the source."""
         return self._dist.get(pos, float("inf"))
 
-    def in_gradient_zone(self, pos: Cell) -> bool:
-        """Return True if *pos* is within the gradient zone.
-
-        The gradient zone is defined as cells whose geodesic distance to the source
-        is less than or equal to the cutoff used in ``value_at`` (``gradient_fraction``
-        of the longer side of the grid). Outside this zone the field value is forced
-        to zero, so agents fall back to a distance‑to‑source greedy move.
-        """
-        return self._dist.get(pos, float("inf")) <= self._cutoff
-
     def value_at(self, pos: Cell, *, noise: bool = True) -> float:
         """Field value at *pos*, with sensor noise by default. Walls read ``-inf``."""
         if pos not in self.grid.free_cells:

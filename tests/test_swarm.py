@@ -239,16 +239,16 @@ def test_stations_fill_a_small_grid_without_stacking_agents():
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
-    """The headline claim: talking agents converge faster than silent ones."""
-    def median_ticks(mode):
-        results = []
-        for seed in range(1, 6):
+    """The headline claim: gossiping agents converge faster than silent ones."""
+    def total_ticks(mode):
+        total = 0
+        for seed in range(1, 9):
             sim = Simulation(40, 40, num_agents=12, communication_mode=mode, seed=seed)
             sim.run(max_ticks=600, stop_on_convergence=True)
-            results.append(sim.convergence_tick or 600)
-        return sorted(results)[len(results) // 2]
+            total += sim.convergence_tick or 600
+        return total
 
-    assert median_ticks("B") < median_ticks("none")
+    assert total_ticks("C") < 0.9 * total_ticks("none")
 
 
 def test_metrics_csv_has_a_row_per_tick(tmp_path):
@@ -415,9 +415,6 @@ class _BlindField:
 
     def __init__(self, mode):
         self._search_mode = mode
-
-    def in_gradient_zone(self, pos):
-        return False
 
     def distance_to_source(self, pos):
         raise AssertionError("agent read the source distance outside the gradient zone")

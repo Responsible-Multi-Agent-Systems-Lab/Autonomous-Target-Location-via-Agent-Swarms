@@ -21,7 +21,7 @@ from itertools import chain
 from pathlib import Path
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
-from swarm.simulation import COMM_MODES, Simulation, boundary_start_positions
+from swarm.simulation import COMM_MODES, Simulation, station_start_positions
 
 PAGE = Path(__file__).with_name("web.html")
 COMPARE_OPTIONS = ("off", *COMM_MODES, "all")
@@ -76,10 +76,10 @@ def build_sims(p: dict) -> list[Simulation]:
     spawn = cell(p.get("spawn_centre"))
     if spawn or p.get("new_starts") or (starts and len(starts) != n):
         grid = make(comms[0], None).grid
-        starts = cluster_start_cells(grid, spawn, n) if spawn else boundary_start_positions(grid, n, random.Random())
+        starts = cluster_start_cells(grid, spawn, n) if spawn else station_start_positions(grid, n, random.Random())
     # The first run fixes source and starts, so every pane faces the same problem.
     first = make(comms[0], starts)
-    search_mode = p.get("search", "pso")
+    search_mode = p.get("search", "bfs")
     first.field._search_mode = search_mode
     result = [first]
     for c in comms[1:]:
@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--failure", default="none", choices=FAILURE_MODES)
     p.add_argument("--compare", default="off", choices=COMPARE_OPTIONS,
                    help="run a second mode, or all four, on the same seed")
-    p.add_argument("--grid", type=int, default=40)
+    p.add_argument("--grid", type=int, default=60)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument("--n-faulty", type=int, default=1)
@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
-    p.add_argument("--search", default="pso", choices=["pso", "bfs", "dfs"],
+    p.add_argument("--search", default="bfs", choices=["bfs", "dfs", "random", "least", "levy"],
                    help="search mode when outside gradient zone")
     args = p.parse_args(argv)
 

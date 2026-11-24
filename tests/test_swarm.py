@@ -8,6 +8,7 @@ Run from the repository root: the modules import each other by bare name.
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
@@ -15,7 +16,7 @@ from swarm.agent import Agent, Message
 from swarm.failures import FailureModel
 from swarm.field import ScalarField, choose_distant_source, default_decay_rate
 from swarm.grid import Grid, generate_sparse_walls, line_of_sight
-from swarm.simulation import COMM_MODES, Simulation, boundary_start_positions
+from swarm.simulation import COMM_MODES, Simulation, station_start_positions
 
 
 # -- grid ---------------------------------------------------------------
@@ -60,8 +61,8 @@ def test_field_peaks_at_the_source_and_decays_with_distance():
     grid = Grid(15, 15)
     field = ScalarField(grid, seed=1, source=(7, 7), noise_std=0.0)
     assert field.value_at_deterministic((7, 7)) == pytest.approx(field.t_max)
-    near = field.value_at_deterministic((7, 9))
-    far = field.value_at_deterministic((7, 13))
+    near = field.value_at_deterministic((7, 8))
+    far = field.value_at_deterministic((7, 9))
     assert field.t_max > near > far > 0
 
 
@@ -198,18 +199,28 @@ def test_an_explicit_source_overrides_placement_and_must_be_free():
         Simulation(30, 30, num_agents=4, seed=6, source=wall)
 
 
-def test_agents_start_on_distinct_boundary_cells():
+def test_agents_start_on_distinct_cells_grouped_at_stations():
     sim = Simulation(30, 30, num_agents=12, seed=6)
     positions = [a.position for a in sim.agents]
     assert len(set(positions)) == len(positions)
-    assert all(x in (0, 29) or y in (0, 29) for x, y in positions)
+    assert len(set(positions)) == 12
+    assert set(positions) <= sim.grid.free_cells
 
 
-def test_boundary_starts_depend_on_the_seed():
+def test_station_starts_depend_on_the_seed():
     def starts(seed):
         return Simulation(30, 30, num_agents=12, seed=seed).start_cells
     assert starts(6) == starts(6)
     assert starts(6) != starts(7)
+
+
+def test_stations_spread_across_the_grid_not_the_edge():
+    grid = Grid(40, 40)
+    starts = station_start_positions(grid, 6, random.Random(1))
+    assert len(set(starts)) == 6
+    assert {c[0] * 3 // 40 for c in starts} == {0, 1, 2}
+    assert {c[1] * 2 // 40 for c in starts} == {0, 1}
+    assert any(min(c[0], c[1], 39 - c[0], 39 - c[1]) >= 5 for c in starts)
 
 
 def test_explicit_start_cells_override_placement_and_must_be_free():
@@ -222,12 +233,9 @@ def test_explicit_start_cells_override_placement_and_must_be_free():
         Simulation(30, 30, num_agents=3, seed=6, start_cells=[*cells[:2], next(iter(sim.grid.walls))])
 
 
-def test_boundary_starts_move_inwards_when_the_edge_is_too_small():
-    import random
-
-    positions = boundary_start_positions(Grid(4, 4), 14, random.Random(1))
+def test_stations_fill_a_small_grid_without_stacking_agents():
+    positions = station_start_positions(Grid(4, 4), 14, random.Random(1))
     assert len(set(positions)) == 14
-    assert sum(1 for x, y in positions if 0 < x < 3 and 0 < y < 3) == 2
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
@@ -399,3 +407,65 @@ def test_without_communication_only_moves_cost_energy():
                      move_cost=1.0, message_cost=5.0, seed=2)
     record = sim.run_tick()
     assert record.energy_used == sum(a.position != s for a, s in zip(sim.agents, sim.start_cells))
+
+
+class _BlindField:
+    """A field outside the gradient zone that fails loudly if an agent asks for the source distance."""
+
+    def __init__(self, mode):
+        self._search_mode = mode
+
+    def in_gradient_zone(self, pos):
+        return False
+
+    def distance_to_source(self, pos):
+        raise AssertionError("agent read the source distance outside the gradient zone")
+
+
+@pytest.mark.parametrize("mode", ["bfs", "dfs", "random", "least", "levy"])
+def test_outside_the_gradient_zone_agents_never_read_the_source(mode):
+    grid = Grid(10, 10)
+    agent = Agent(0, (5, 5), grid, epsilon=0.0, seed=1)
+    field = _BlindField(mode)
+    for _ in range(50):
+        agent.decide_and_move(field)
+    assert len(agent.visited_cells) > 1
+
+
+def test_dfs_backtracks_out_of_a_dead_end():
+    grid = Grid(3, 1)
+    agent = Agent(0, (0, 0), grid, epsilon=0.0, seed=1)
+    field = _BlindField("dfs")
+    path = []
+    for _ in range(3):
+        agent.decide_and_move(field)
+        path.append(agent.position)
+    assert path == [(1, 0), (2, 0), (1, 0)]
+
+
+def test_bfs_heads_for_the_nearest_unexplored_frontier():
+    grid = Grid(5, 1)
+    agent = Agent(0, (0, 0), grid, epsilon=0.0, seed=1)
+    agent.visited_cells = {(0, 0), (1, 0), (2, 0), (3, 0)}
+    assert agent._bfs_step(grid.neighbours(0, 0)) == (1, 0)
+    agent.position = (3, 0)
+    assert agent._bfs_step(grid.neighbours(3, 0)) == (4, 0)
+
+
+def test_least_visited_steps_onto_the_neighbour_stood_on_least():
+    grid = Grid(3, 1)
+    agent = Agent(0, (1, 0), grid, epsilon=0.0, seed=1)
+    agent._visits = {(0, 0): 3, (1, 0): 1, (2, 0): 1}
+    assert agent._least_step(grid.neighbours(1, 0)) == (2, 0)
+
+
+def test_levy_walk_keeps_a_heading_for_a_run():
+    grid = Grid(20, 20)
+    agent = Agent(0, (10, 10), grid, epsilon=0.0, levy_alpha=1.5, seed=3)
+    field = _BlindField("levy")
+    headings = []
+    for _ in range(30):
+        before = agent.position
+        agent.decide_and_move(field)
+        headings.append((agent.position[0] - before[0], agent.position[1] - before[1]))
+    assert any(a == b != (0, 0) for a, b in zip(headings, headings[1:]))

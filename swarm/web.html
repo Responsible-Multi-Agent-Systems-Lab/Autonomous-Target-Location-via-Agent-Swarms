@@ -192,15 +192,15 @@ function buildPanel() {
   slider("Cost per message", 0, 2, 0.05, P.message_cost, v => v.toFixed(2), v => set("message_cost", v));
   slider("Cost per step", 0, 2, 0.1, P.move_cost, v => v.toFixed(1), v => set("move_cost", v));
 
-  radios($("spawn"), "spawn", ["random edge", "click map to place"], "random edge", m => m, m => {
-    view.spawnMode = m !== "random edge";
+  radios($("spawn"), "spawn", ["stations", "click map to place"], "stations", m => m, m => {
+    view.spawnMode = m !== "stations";
     $("spawn-hint").hidden = !view.spawnMode;
     if (!view.spawnMode) { view.spawnCentre = null; startRun(true); }
   });
 
   // Search mode radios
-  if (!P.search) P.search = "pso";
-  radios($("search"), "search", ["pso", "bfs", "dfs"], P.search, m => m.toUpperCase(), m => set("search", m));
+  if (!P.search) P.search = "bfs";
+  radios($("search"), "search", ["bfs", "dfs", "random", "least", "levy"], P.search, m => m.toUpperCase(), m => set("search", m));
 
   $("speed").addEventListener("input", e => { speed = +e.target.value; $("speed-val").textContent = speed.toFixed(2) + "x"; });
   $("pause").onclick = togglePause;

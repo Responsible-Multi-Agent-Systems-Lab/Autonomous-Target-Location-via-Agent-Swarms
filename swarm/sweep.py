@@ -164,7 +164,7 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--failure", nargs="+", default=list(FAILURE_MODES), choices=FAILURE_MODES)
     p.add_argument("--seeds", type=int, default=20, help="run seeds 1..N")
     p.add_argument("--seed", type=int, default=1, help="single seed, --demo only")
-    p.add_argument("--grid", type=int, default=40)
+    p.add_argument("--grid", type=int, default=60)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument("--ticks", type=int, default=400)

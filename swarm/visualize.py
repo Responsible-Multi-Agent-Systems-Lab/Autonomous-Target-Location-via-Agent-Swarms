@@ -27,7 +27,7 @@ from matplotlib.ticker import MaxNLocator
 from matplotlib.widgets import Button, RadioButtons, Slider
 
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
-from swarm.simulation import COMM_MODE_DESCRIPTIONS, COMM_MODES, Simulation, boundary_start_positions
+from swarm.simulation import COMM_MODE_DESCRIPTIONS, COMM_MODES, Simulation, station_start_positions
 
 PAGE = "#0d0d0d"
 SURFACE = "#1a1a19"
@@ -76,7 +76,8 @@ COMM_LABELS = {
     "B": "B: local, own readings",
     "C": "C: gossip, relayed beliefs",
 }
-SPAWN_LABELS = ("random edge", "click map to place")
+SPAWN_LABELS = ("stations", "click map to place")
+SEARCH_MODES = ("bfs", "dfs", "random", "least", "levy")
 COMPARE_OPTIONS = ("off", *COMM_MODES, "all")
 MODE_COLORS = {"A": "#3987e5", "B": "#d95926", "C": "#199e70", "none": "#c98500"}
 MODE_DASHES = {"A": "-", "B": "--", "C": "-.", "none": ":"}
@@ -343,7 +344,7 @@ class SwarmVisualizer:
     # -- state ---------------------------------------------------------
     def _make_sim(self, comm: str) -> Simulation:
         p = self.p
-        return Simulation(
+        sim = Simulation(
             grid_width=p["grid"],
             grid_height=p["grid"],
             num_agents=p["agents"],
@@ -365,6 +366,8 @@ class SwarmVisualizer:
             source=self.source,
             start_cells=self.start_cells,
         )
+        sim.field._search_mode = p["search"]
+        return sim
 
     def _comms(self) -> list[str]:
         comm, compare = self.p["comm"], self.p["compare"]
@@ -423,7 +426,7 @@ class SwarmVisualizer:
         if self.spawn_centre is not None:
             self.start_cells = cluster_start_cells(grid, self.spawn_centre, n)
         elif new_starts or len(self.start_cells) != n:
-            self.start_cells = boundary_start_positions(grid, n, random.Random())
+            self.start_cells = station_start_positions(grid, n, random.Random())
         self._draw_runs()
         # A draw before the first animation frame would bake these into the background.
         for artist in self._artists():
@@ -532,7 +535,12 @@ class SwarmVisualizer:
         self.spawn_radio = self._radio((0.015, 0.195, 0.19, 0.055), SPAWN_LABELS, 0)
         self.spawn_radio.on_clicked(self._pick_spawn)
 
-        self.speed_slider, _ = self._slider(0.15, "Speed", 0.25, 4, 1, 0.25, "{:.2f}x", self._set_speed)
+        fig.text(0.022, 0.178, "Search outside gradient", fontsize=10.5, color=INK_2, weight="bold")
+        self.search_radio = self._radio((0.015, 0.135, 0.19, 0.03), [m.upper() for m in SEARCH_MODES],
+                                        SEARCH_MODES.index(self.p["search"]), layout="horizontal")
+        self.search_radio.on_clicked(lambda label: self._set("search", label.lower()))
+
+        self.speed_slider, _ = self._slider(0.118, "Speed", 0.25, 4, 1, 0.25, "{:.2f}x", self._set_speed)
         self.pause_button = self._button((0.022, 0.045, 0.055, 0.045), "Pause", self._toggle_pause)
         self.step_button = self._button((0.082, 0.045, 0.05, 0.045), "Step", self._step)
         self.restart_button = self._button((0.137, 0.045, 0.061, 0.045), "Restart",
@@ -847,7 +855,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--failure", default="none", choices=FAILURE_MODES)
     p.add_argument("--compare", default="off", choices=COMPARE_OPTIONS,
                    help="run a second mode, or all four, on the same seed")
-    p.add_argument("--grid", type=int, default=40)
+    p.add_argument("--grid", type=int, default=60)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument("--n-faulty", type=int, default=1)
@@ -858,6 +866,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
     p.add_argument("--move-cost", type=float, default=1.0, help="energy per step")
     p.add_argument("--message-cost", type=float, default=0.1, help="energy per message sent")
+    p.add_argument("--search", default="bfs", choices=SEARCH_MODES,
+                   help="search mode when outside gradient zone")
     p.add_argument("--ticks", type=int, default=400)
     p.add_argument("--interval", type=int, default=80, help="milliseconds per tick")
     p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
@@ -875,6 +885,7 @@ def main(argv: list[str] | None = None) -> int:
         "failure": args.failure, "n_faulty": args.n_faulty, "onset": args.onset,
         "inflation": args.inflation, "bias": args.bias, "delay": args.delay, "loss_prob": args.loss_prob,
         "move_cost": args.move_cost, "message_cost": args.message_cost, "seed": args.seed,
+        "search": args.search,
     }
     SwarmVisualizer(params, args.ticks, args.interval, interactive=not args.save).run(save=args.save)
     if args.save:

@@ -167,7 +167,7 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--grid", type=int, default=60)
     p.add_argument("--agents", type=int, default=12)
     p.add_argument("--comm-radius", type=float, default=8.0)
-    p.add_argument("--ticks", type=int, default=400)
+    p.add_argument("--ticks", type=int, default=1000)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0, help="tick at which the fault starts")
     p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")

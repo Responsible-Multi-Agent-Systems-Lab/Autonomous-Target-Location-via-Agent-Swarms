@@ -31,7 +31,7 @@ class ScalarField:
         noise_std: float = 2.0,
         seed: int | None = None,
         source: Cell | None = None,
-        gradient_fraction: float = 0.15,
+        gradient_fraction: float = 0.6,
     ):
         self.grid = grid
         self.t_max = t_max

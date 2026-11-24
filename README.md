@@ -34,13 +34,13 @@ makes it lose permanently. Measured: the swarm's peak claim falls 15 times per
 
 Full write-up with the numbers, the mechanism and the limits: **[`progress/`](progress/)**.
 
-**These fault numbers predate random edge starts.** They were measured with every
-agent starting on one shared cell and have not been re-run. The retraction
-mechanism needs agents moving as a pack: with random edge starts, relay modes
-barely retract a claim even with no delay. In the current fault-free study
-([`progress/communication_study.md`](progress/communication_study.md), 50 seeds)
-mode `A` is the fastest (median 48 ticks against 76 for `B` and `C`), and `C` is
-the only mode that fails, on 4 of 50 maps.
+**These fault numbers are out of date.** They were measured with every agent
+starting on one shared cell, before agents started at spread stations, before
+the field got a gradient cutoff and before agents explored on flat ground. They
+have not been re-run. Fault-free, on a 40x40 grid with 12 agents over seeds 1-8
+(600-tick cap), the total ticks to converge are: `A` 404, `B` 2141, `none` 2959,
+`C` 2965. `C` is as slow as silence because on 3 of 8 maps a few agents cut off
+from the finder lock onto a noise peak and keep relaying it to each other.
 
 ## Running it
 
@@ -50,12 +50,12 @@ Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest -q                        # 63 tests
+.venv/Scripts/python -m pytest -q                        # 76 tests
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
 .venv/Scripts/python start.py --seed 3                   # the live view in the browser, from any Python
 .venv/Scripts/python -m swarm.web --comm C --failure byzantine --n-faulty 2
 
-# each agent starts on a random free cell along the grid's edge, fixed by --seed
+# agents start grouped around stations spread over the grid, fixed by --seed
 .venv/Scripts/python -m swarm.web --comm A --failure none --n-faulty 2 --agents 12 --seed 4
 ```
 
@@ -90,8 +90,10 @@ value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std
 
 Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold
 and walls visibly bend the gradient. `decay_rate` scales with the grid, which
-creates two regimes on purpose: within ~20 cells an agent can climb the gradient,
-and beyond that it is buried in noise and only communication helps.
+creates two regimes on purpose: near the source an agent can climb the gradient,
+and further out it is buried in noise and only communication helps. Beyond
+`gradient_fraction` (default 0.6) of the grid's longer side the field reads zero
+plus noise.
 
 ### The agent
 
@@ -113,6 +115,13 @@ score(n) =  w  * momentum(n)                  # continuing the previous directio
 noise outvotes it. `pull_*` switches the attraction off unless the target is
 elsewhere and meaningfully better, without which an agent is pinned to its own
 starting cell, which is its own first personal best.
+
+An agent whose own reading and best known reading are both below
+`signal_threshold` (default 6, three noise standard deviations) has no gradient to
+follow, so it explores instead, with the search mode chosen by `--search`: `bfs`,
+`dfs`, `least`, `levy` or `random`. Once it reads or hears of a cell above the
+threshold, it walks there. It decides this from its own readings only, never by
+asking the field how far the source is.
 
 Readings are averaged per cell, and measuring a cell you are standing on
 overrules hearsay about it, **downward included**. Without that, beliefs can only
@@ -150,7 +159,7 @@ swarm/
   web.html        live view page: canvas map, control panel, charts, side-by-side comparison
   visualize.py    GIF export (--save)
 start.py          launches the live view under the project venv
-tests/            63 tests
+tests/            76 tests
 progress/         the write-up, the figure, and what changed
 results/          sweep output
 docs/             literature tables, the proposal, and the original design plan

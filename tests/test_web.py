@@ -86,3 +86,26 @@ def test_server_streams_one_json_line_per_tick():
             assert e.code == 400
     finally:
         server.shutdown()
+
+
+def test_hostile_requests_are_rejected_with_400():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(PARAMS))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/run"
+        for bad in ({"agents": 0}, {"grid": 5000}, {"ticks": "a"}, {"search": "bogus"},
+                    {"source": [1]}, {"source": [1.9, 2.7]}, {"start_cells": [[1]]}):
+            req = urllib.request.Request(url, data=json.dumps({**PARAMS, **bad}).encode(), method="POST")
+            try:
+                urllib.request.urlopen(req, timeout=10)
+                raise AssertionError(f"accepted {bad}")
+            except urllib.error.HTTPError as e:
+                assert e.code == 400
+        req = urllib.request.Request(url, data=b"{}", method="POST", headers={"Content-Length": "-1"})
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            raise AssertionError("negative Content-Length accepted")
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+    finally:
+        server.shutdown()

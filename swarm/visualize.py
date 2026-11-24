@@ -26,6 +26,7 @@ from matplotlib.patches import Circle, Rectangle
 from matplotlib.ticker import MaxNLocator
 from matplotlib.widgets import Button, RadioButtons, Slider
 
+from swarm.agent import SEARCH_MODES
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.simulation import COMM_MODE_DESCRIPTIONS, COMM_MODES, Simulation, station_start_positions
 
@@ -77,7 +78,6 @@ COMM_LABELS = {
     "C": "C: gossip, relayed beliefs",
 }
 SPAWN_LABELS = ("stations", "click map to place")
-SEARCH_MODES = ("bfs", "dfs", "random", "least", "levy")
 COMPARE_OPTIONS = ("off", *COMM_MODES, "all")
 MODE_COLORS = {"A": "#3987e5", "B": "#d95926", "C": "#199e70", "none": "#c98500"}
 MODE_DASHES = {"A": "-", "B": "--", "C": "-.", "none": ":"}

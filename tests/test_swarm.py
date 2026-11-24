@@ -59,7 +59,7 @@ def test_line_of_sight_blocked_by_a_wall():
 # -- field --------------------------------------------------------------
 def test_field_peaks_at_the_source_and_decays_with_distance():
     grid = Grid(15, 15)
-    field = ScalarField(grid, seed=1, source=(7, 7), noise_std=0.0)
+    field = ScalarField(grid, seed=1, source=(7, 7), noise_std=0.0, gradient_fraction=1.0)
     assert field.value_at_deterministic((7, 7)) == pytest.approx(field.t_max)
     near = field.value_at_deterministic((7, 8))
     far = field.value_at_deterministic((7, 9))
@@ -239,7 +239,7 @@ def test_stations_fill_a_small_grid_without_stacking_agents():
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
-    """The headline claim: agents that share first-hand readings converge faster than silent ones."""
+    """The headline claim: once one agent reaches the source, a blackboard brings the rest in."""
     def total_ticks(mode):
         total = 0
         for seed in range(1, 9):
@@ -248,9 +248,7 @@ def test_communication_beats_the_silent_baseline_over_several_seeds():
             total += sim.convergence_tick or 600
         return total
 
-    silent = total_ticks("none")
-    assert total_ticks("A") < 0.9 * silent
-    assert total_ticks("B") < 0.9 * silent
+    assert total_ticks("A") < 0.5 * total_ticks("none")
 
 
 def test_metrics_csv_has_a_row_per_tick(tmp_path):
@@ -313,7 +311,7 @@ def test_a_byzantine_lie_captures_the_beliefs_of_the_swarm():
         sim = Simulation(
             40, 40, num_agents=12, communication_mode="A", failure=failure, seed=seed
         )
-        return sim.run(max_ticks=150, stop_on_convergence=False)["final_belief_error"]
+        return sim.run(max_ticks=400, stop_on_convergence=False)["final_belief_error"]
 
     seeds = range(1, 5)
     clean = [belief_error(s, None) for s in seeds]
@@ -389,12 +387,11 @@ def test_a_delay_destroys_retraction_for_relayed_beliefs_but_not_first_hand_ones
             previous = peak
         return falls
 
-    seeds = (1, 2, 3)
-    fresh = sum(retractions("C", delay=0, seed=s) for s in seeds)
-    stale = sum(retractions("C", delay=1, seed=s) for s in seeds)
-    assert fresh > 3 * stale
-    for seed in seeds:
-        assert retractions("B", delay=1, seed=seed) > 0
+    seeds = range(1, 7)
+    total = lambda comm, delay: sum(retractions(comm, delay=delay, seed=s) for s in seeds)
+    for relaying_mode in ("A", "C"):
+        assert total(relaying_mode, 0) > 3 * total(relaying_mode, 1)
+    assert total("B", 1) >= 0.5 * total("B", 0) > 0
 
 
 def test_energy_counts_moves_and_every_transmission():
@@ -414,6 +411,8 @@ def test_without_communication_only_moves_cost_energy():
 
 class _BlindField:
     """A field outside the gradient zone that fails loudly if an agent asks for the source distance."""
+
+    t_max = 100.0
 
     def __init__(self, mode):
         self._search_mode = mode
@@ -488,3 +487,13 @@ def test_an_agent_on_flat_ground_walks_to_a_reported_peak():
     for _ in range(15):
         agent.decide_and_move(_FlatField())
     assert agent.position == (15, 0)
+
+
+def test_an_agent_on_flat_ground_ignores_a_claim_below_source_level():
+    grid = Grid(20, 1)
+    agent = Agent(0, (10, 0), grid, epsilon=0.0, seed=1)
+    agent.sense(_FlatField())
+    agent.believed_best_reading, agent.believed_best_position = 7.0, (19, 0)
+    for _ in range(30):
+        agent.decide_and_move(_FlatField())
+    assert len(agent.visited_cells) == 20

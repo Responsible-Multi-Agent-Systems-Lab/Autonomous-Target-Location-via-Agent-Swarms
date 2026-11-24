@@ -38,9 +38,10 @@ Full write-up with the numbers, the mechanism and the limits: **[`progress/`](pr
 starting on one shared cell, before agents started at spread stations, before
 the field got a gradient cutoff and before agents explored on flat ground. They
 have not been re-run. Fault-free, on a 40x40 grid with 12 agents over seeds 1-8
-(600-tick cap), the total ticks to converge are: `A` 404, `B` 2141, `none` 2959,
-`C` 2965. `C` is as slow as silence because on 3 of 8 maps a few agents cut off
-from the finder lock onto a noise peak and keep relaying it to each other.
+(600-tick cap), the total ticks to converge are: `A` 931, `C` 4009, `B` 4360,
+`none` 4773. Only `A` reliably brings the swarm in: once one agent stands at the
+source, everyone hears it the next tick. `B` and `C` reach only agents within
+radio range of the finder or of a relay.
 
 ## Running it
 
@@ -50,7 +51,7 @@ Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"
 
-.venv/Scripts/python -m pytest -q                        # 76 tests
+.venv/Scripts/python -m pytest -q                        # 77 tests
 .venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
 .venv/Scripts/python start.py --seed 3                   # the live view in the browser, from any Python
 .venv/Scripts/python -m swarm.web --comm C --failure byzantine --n-faulty 2
@@ -92,8 +93,8 @@ Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold
 and walls visibly bend the gradient. `decay_rate` scales with the grid, which
 creates two regimes on purpose: near the source an agent can climb the gradient,
 and further out it is buried in noise and only communication helps. Beyond
-`gradient_fraction` (default 0.6) of the grid's longer side the field reads zero
-plus noise.
+`gradient_fraction` (default 0.1) of the grid's longer side from the source, the
+field reads zero plus noise.
 
 ### The agent
 
@@ -116,12 +117,15 @@ noise outvotes it. `pull_*` switches the attraction off unless the target is
 elsewhere and meaningfully better, without which an agent is pinned to its own
 starting cell, which is its own first personal best.
 
-An agent whose own reading and best known reading are both below
-`signal_threshold` (default 6, three noise standard deviations) has no gradient to
-follow, so it explores instead, with the search mode chosen by `--search`: `bfs`,
-`dfs`, `least`, `levy` or `random`. Once it reads or hears of a cell above the
-threshold, it walks there. It decides this from its own readings only, never by
-asking the field how far the source is.
+An agent whose own reading is below `signal_threshold` (default 6, three noise
+standard deviations) has no gradient to follow, so it explores, with the search
+mode chosen by `--search`: `bfs`, `dfs`, `least`, `levy` or `random`. It stops
+exploring when it reads signal itself, or when it hears a claim of at least
+`found_fraction` (default 0.9) of `t_max`, meaning a peer is standing at the
+source. It then walks to that cell. Weaker claims are ignored from flat ground,
+because a noise peak followed by everyone herds the whole swarm onto an empty
+cell. Agents decide all of this from readings and messages only, never by asking
+the field how far the source is.
 
 Readings are averaged per cell, and measuring a cell you are standing on
 overrules hearsay about it, **downward included**. Without that, beliefs can only
@@ -159,7 +163,7 @@ swarm/
   web.html        live view page: canvas map, control panel, charts, side-by-side comparison
   visualize.py    GIF export (--save)
 start.py          launches the live view under the project venv
-tests/            76 tests
+tests/            77 tests
 progress/         the write-up, the figure, and what changed
 results/          sweep output
 docs/             literature tables, the proposal, and the original design plan

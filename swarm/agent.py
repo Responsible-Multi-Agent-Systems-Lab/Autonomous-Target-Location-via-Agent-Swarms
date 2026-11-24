@@ -51,6 +51,7 @@ class Agent:
         move_connectivity: int = 4,
         levy_alpha: float = 2.0,
         signal_threshold: float = 6.0,
+        found_fraction: float = 0.9,
         seed: int | None = None,
     ):
         self.agent_id = agent_id
@@ -61,6 +62,7 @@ class Agent:
         self.c2 = c2
         self.g = g
         self.signal_threshold = signal_threshold
+        self.found_fraction = found_fraction
         self.epsilon = epsilon
         self.epsilon_decay = epsilon_decay
         self.epsilon_min = epsilon_min
@@ -234,11 +236,13 @@ class Agent:
             target = self.rng.choice(neighbours)
         else:
             # A reading near the noise floor carries no gradient, so the agent searches
-            # what it has already seen instead of the field. It keeps searching only
-            # while no peer has reported signal either: a reported peak is worth walking
-            # to even from where the field is flat. Asking the field whether it is in
-            # range would leak the source.
-            if max(self.last_reading, self.believed_best_reading) < self.signal_threshold:
+            # what it has already seen instead of the field. From flat ground it answers
+            # only a peer claim near t_max, which means someone stands at the source: a
+            # weaker claim may be a noise peak, and following one herds the whole swarm
+            # onto an empty cell. Asking the field whether it is in range would leak the
+            # source.
+            heard_found = self.believed_best_reading >= self.found_fraction * field.t_max
+            if self.last_reading < self.signal_threshold and not heard_found:
                 target = self._explore_step(neighbours, getattr(field, "_search_mode", "bfs"))
             else:
                 pb_dist = self.grid.bfs_distances(self.personal_best_position)

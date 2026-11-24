@@ -109,7 +109,7 @@ class Simulation:
         source_distance_fraction: float = 0.6,
         num_stations: int = 6,
         source: Cell | None = None,
-        gradient_fraction: float = 0.6,
+        gradient_fraction: float = 0.1,
         start_cells: List[Cell] | None = None,
         convergence_fraction: float = 0.8,
         move_cost: float = 1.0,

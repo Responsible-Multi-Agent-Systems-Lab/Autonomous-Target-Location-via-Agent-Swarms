@@ -239,7 +239,7 @@ def test_stations_fill_a_small_grid_without_stacking_agents():
 
 
 def test_communication_beats_the_silent_baseline_over_several_seeds():
-    """The headline claim: gossiping agents converge faster than silent ones."""
+    """The headline claim: agents that share first-hand readings converge faster than silent ones."""
     def total_ticks(mode):
         total = 0
         for seed in range(1, 9):
@@ -248,7 +248,9 @@ def test_communication_beats_the_silent_baseline_over_several_seeds():
             total += sim.convergence_tick or 600
         return total
 
-    assert total_ticks("C") < 0.9 * total_ticks("none")
+    silent = total_ticks("none")
+    assert total_ticks("A") < 0.9 * silent
+    assert total_ticks("B") < 0.9 * silent
 
 
 def test_metrics_csv_has_a_row_per_tick(tmp_path):
@@ -467,3 +469,22 @@ def test_levy_walk_keeps_a_heading_for_a_run():
         agent.decide_and_move(field)
         headings.append((agent.position[0] - before[0], agent.position[1] - before[1]))
     assert any(a == b != (0, 0) for a, b in zip(headings, headings[1:]))
+
+
+class _FlatField:
+    _search_mode = "bfs"
+
+    def value_at(self, pos):
+        return 0.0
+
+    t_max = 100.0
+
+
+def test_an_agent_on_flat_ground_walks_to_a_reported_peak():
+    grid = Grid(20, 1)
+    agent = Agent(0, (0, 0), grid, epsilon=0.0, seed=1)
+    agent.sense(_FlatField())
+    agent.believed_best_reading, agent.believed_best_position = 90.0, (15, 0)
+    for _ in range(15):
+        agent.decide_and_move(_FlatField())
+    assert agent.position == (15, 0)

@@ -234,9 +234,11 @@ class Agent:
             target = self.rng.choice(neighbours)
         else:
             # A reading near the noise floor carries no gradient, so the agent searches
-            # what it has already seen instead of the field. The test uses only its own
-            # reading; asking the field whether it is in range would leak the source.
-            if self.last_reading < self.signal_threshold:
+            # what it has already seen instead of the field. It keeps searching only
+            # while no peer has reported signal either: a reported peak is worth walking
+            # to even from where the field is flat. Asking the field whether it is in
+            # range would leak the source.
+            if max(self.last_reading, self.believed_best_reading) < self.signal_threshold:
                 target = self._explore_step(neighbours, getattr(field, "_search_mode", "bfs"))
             else:
                 pb_dist = self.grid.bfs_distances(self.personal_best_position)

@@ -14,6 +14,8 @@ from typing import List, Optional, Tuple
 
 from swarm.grid import Grid, Cell
 
+SEARCH_MODES = ("bfs", "dfs", "random", "least", "levy")
+
 
 @dataclass(frozen=True)
 class Message:

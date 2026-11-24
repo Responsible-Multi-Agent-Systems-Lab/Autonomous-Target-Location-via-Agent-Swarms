@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import chain
 from pathlib import Path
 
+from swarm.agent import SEARCH_MODES
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.simulation import COMM_MODES, Simulation, station_start_positions
 
@@ -39,11 +40,31 @@ def comms_for(comm: str, compare: str) -> list[str]:
     return [comm] if compare in ("off", comm) else [comm, compare]
 
 
+MAX_GRID = 120
+MAX_AGENTS = 200
+MAX_BODY = 1 << 20
+
+
 def cell(value):
-    return None if value is None else (int(value[0]), int(value[1]))
+    if value is None:
+        return None
+    if not (isinstance(value, (list, tuple)) and len(value) == 2
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in value)):
+        raise ValueError(f"A cell is two integers, got {value!r}.")
+    return (value[0], value[1])
+
+
+def check_params(p: dict) -> None:
+    for key, low, high in (("grid", 2, MAX_GRID), ("agents", 1, MAX_AGENTS), ("ticks", 1, 1_000_000)):
+        v = p[key]
+        if not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high:
+            raise ValueError(f"{key} must be an integer in [{low}, {high}], got {v!r}.")
+    if p.get("search", "bfs") not in SEARCH_MODES:
+        raise ValueError(f"search must be one of {SEARCH_MODES}.")
 
 
 def build_sims(p: dict) -> list[Simulation]:
+    check_params(p)
     n = p["agents"]
     source = cell(p.get("source"))
     starts = [cell(c) for c in p["start_cells"]] if p.get("start_cells") else None
@@ -172,10 +193,15 @@ def make_handler(defaults: dict):
 
         def do_POST(self):
             try:
-                p = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                length = int(self.headers["Content-Length"])
+                if not 0 < length <= MAX_BODY:
+                    raise ValueError("Content-Length out of range.")
+                self.connection.settimeout(10)
+                p = json.loads(self.rfile.read(length))
+                self.connection.settimeout(None)
                 messages = stream(p)
                 setup = next(messages)
-            except (ValueError, KeyError, TypeError) as e:
+            except (ValueError, KeyError, TypeError, OSError) as e:
                 self.send_error(400, str(e))
                 return
             self.send_response(200)
@@ -212,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
-    p.add_argument("--search", default="bfs", choices=["bfs", "dfs", "random", "least", "levy"],
+    p.add_argument("--search", default="bfs", choices=SEARCH_MODES,
                    help="search mode when outside gradient zone")
     args = p.parse_args(argv)
 

@@ -55,8 +55,33 @@ section { display: flex; flex-direction: column; gap: 12px; min-width: 0; overfl
 table { width: 100%; border-collapse: collapse; }
 td { padding: 2px 0; color: var(--ink-2); }
 td + td, th { padding-left: 10px; white-space: nowrap; text-align: right; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+#status.compact { font-size: 12px; }
+#status.compact td + td, #status.compact th { padding-left: 6px; }
 .chart h4 { margin: 0 0 4px; font-size: 13px; font-weight: 500; }
 .chart canvas { display: block; width: 100%; height: 120px; }
+#top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+#tour { display: flex; gap: 6px; flex-wrap: wrap; }
+#tour button { padding: 6px 10px; }
+#tour button.on { background: var(--agent); border-color: var(--agent); }
+#tour kbd { color: var(--muted); font: 11px ui-monospace, monospace; margin-right: 5px; }
+#tour button.on kbd { color: var(--ink); }
+#story { background: var(--surface); border: 1px solid var(--baseline); border-left: 3px solid var(--found);
+  border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; }
+#story b { font-size: 15px; display: block; margin-bottom: 2px; }
+#story p { margin: 0; color: var(--ink-2); max-width: 90ch; }
+#game { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#game:empty { display: none; }
+#game button { padding: 5px 12px; font-weight: 600; }
+#game .verdict { font-weight: 700; font-size: 15px; }
+#game .tally { color: var(--muted); }
+#evidence .bar { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 8px; margin: 4px 0; }
+#evidence .bar span:first-child { font-weight: 700; }
+#evidence .bar i { display: block; height: 12px; border-radius: 2px; }
+#evidence .bar b { text-align: right; font-variant-numeric: tabular-nums; }
+#evidence.lit { border-color: var(--found); }
+body.presenter { grid-template-columns: minmax(0, 1fr) 380px; font-size: 15px; }
+body.presenter aside { display: none; }
+body.presenter #story b { font-size: 19px; }
 @media (max-width: 1100px) {
   body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
   aside { max-height: none; }
@@ -84,10 +109,14 @@ td + td, th { padding-left: 10px; white-space: nowrap; text-align: right; font-w
   <div class="buttons">
     <button id="pause">Pause</button><button id="step">Step</button><button id="restart">Restart</button>
   </div>
+  <p class="hint">Keys: 1-5 scenarios · space pause · s step · r restart · p presenter mode · f full screen</p>
 </aside>
 <main>
-  <h1>Swarm search for a hidden source</h1>
-  <div id="subtitle" class="sub"></div>
+  <div id="top">
+    <div><h1>Who can hear the liar?</h1><div id="subtitle" class="sub"></div></div>
+    <nav id="tour"></nav>
+  </div>
+  <div id="story" hidden><b id="story-title"></b><p id="story-text"></p><div id="game"></div></div>
   <div id="maps"></div>
   <div id="legend"></div>
 </main>
@@ -96,6 +125,11 @@ td + td, th { padding-left: 10px; white-space: nowrap; text-align: right; font-w
     <div id="banner"></div>
     <div id="banner-sub"></div>
     <table id="status"></table>
+  </div>
+  <div class="card" id="evidence" hidden>
+    <h4 style="margin:0 0 2px">Evidence: converged over 20 paired seeds</h4>
+    <div class="hint" id="evidence-sub"></div>
+    <div id="evidence-bars"></div>
   </div>
   <div class="card chart"><h4>Agents inside the arrival zone</h4><canvas id="c-arrived"></canvas></div>
   <div class="card chart"><h4>Mean distance to source</h4><canvas id="c-dist"></canvas></div>
@@ -131,9 +165,27 @@ const SEVERITY = {
 };
 const TICKS_PER_SECOND = 12.5;
 const TRAIL = 18;
+const LURED = "#e05fd0";
+const EVIDENCE = __EVIDENCE__;
+// The paper's table was measured at this setting, so the scenarios use it and the live map matches the evidence.
+const PAPER = { grid: 40, agents: 12, comm_radius: 8, n_faulty: 3, ticks: 600, seed: 3, onset: 0,
+  inflation: 1.5, bias: 30, delay: 5, loss_prob: 0.5, search: "bfs" };
+const SCENARIOS = [
+  { name: "Does talking help?", game: "predict", set: { compare: "all", failure: "none" },
+    text: "Same map, same seed, four ways to talk. In the blackboard swarm (A), the tick one agent reaches the star every other agent turns toward it. The silent swarm has to stumble on it." },
+  { name: "Who can hear the liar?", game: "predict", set: { compare: "all", failure: "byzantine", inflation: 3 },
+    text: "Three agents (red) broadcast every reading tripled. A pink ring marks an agent lured to a false peak. Count the rings: which topology carries the lie to the whole swarm, and which keeps it local?" },
+  { name: "Range is everything", game: "predict", set: { compare: "all", failure: "none", comm_radius: 4 },
+    text: "Radio range cut to 4 cells. B and C now hear almost nobody. Drag 'Comm radius' to 16 and watch gossip (C) recover." },
+  { name: "From picture to evidence", set: { compare: "all", failure: "stale" },
+    text: "One map is a story, not a result. The table on the right is the same fault over 20 paired seeds. Change the fault and compare the live run with the evidence." },
+  { name: "Spot the liar", game: "liar", set: { compare: "off", comm: "C", failure: "byzantine", n_faulty: 1, inflation: 3, seed: null },
+    text: "One of these agents is lying: it broadcasts every reading tripled. Its peers chase what it says. Watch the swarm's best guess (diamond) and click the agent you suspect." },
+];
 
 const P = { ...DEFAULTS };
-const view = { source: null, starts: null, spawnCentre: null, spawnMode: false };
+const view = { source: null, starts: null, spawnCentre: null, spawnMode: false, scenario: null, game: null };
+const tally = JSON.parse(localStorage.getItem("swarm-tally") || '{"predict":[0,0],"liar":[0,0]}');
 let run = null;
 let playhead = 0, paused = false, stepTo = null, speed = 1, lastTs = null, drag = null;
 
@@ -170,6 +222,7 @@ function set(key, value) {
 }
 
 function buildPanel() {
+  $("sliders").innerHTML = "";
   radios($("comm"), "comm", COMM_MODES, P.comm, m => COMM_LABELS[m], m => set("comm", m));
   radios($("compare"), "compare", ["off", ...COMM_MODES, "all"], P.compare, m => m, m => set("compare", m));
   radios($("failure"), "failure", Object.keys(FAULTS), P.failure, m => `${FAULTS[m][0]} (${m})`, m => {
@@ -201,7 +254,9 @@ function buildPanel() {
   // Search mode radios
   if (!P.search) P.search = "bfs";
   radios($("search"), "search", ["bfs", "dfs", "random", "least", "levy"], P.search, m => m.toUpperCase(), m => set("search", m));
+}
 
+function initControls() {
   $("speed").addEventListener("input", e => { speed = +e.target.value; $("speed-val").textContent = speed.toFixed(2) + "x"; });
   $("pause").onclick = togglePause;
   $("step").onclick = () => {
@@ -209,6 +264,85 @@ function buildPanel() {
     stepTo = Math.floor(playhead) + 1;
   };
   $("restart").onclick = () => startRun(true);
+  $("tour").innerHTML = SCENARIOS.map((sc, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd>${sc.name}</button>`).join("");
+  $("tour").querySelectorAll("button").forEach(b => b.onclick = () => applyScenario(+b.dataset.i));
+  addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k >= "1" && k <= String(SCENARIOS.length)) applyScenario(+k - 1);
+    else if (k === " ") { e.preventDefault(); togglePause(); }
+    else if (k === "s") $("step").click();
+    else if (k === "r") startRun(true);
+    else if (k === "p") { document.body.classList.toggle("presenter"); fitMaps(); }
+    else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+}
+
+function applyScenario(i) {
+  const sc = SCENARIOS[i];
+  Object.assign(P, PAPER, sc.set);
+  if (P.seed === null) P.seed = Math.floor(Math.random() * 10000);
+  Object.assign(view, { source: null, starts: null, spawnCentre: null, spawnMode: false, scenario: i });
+  view.game = sc.game ? { kind: sc.game, answer: null } : null;
+  $("tour").querySelectorAll("button").forEach((b, j) => b.classList.toggle("on", j === i));
+  $("story").hidden = false;
+  $("story-title").textContent = `${i + 1}. ${sc.name}`;
+  $("story-text").textContent = sc.text;
+  $("evidence").classList.toggle("lit", i === 3);
+  buildPanel();
+  renderGame();
+  if (paused !== (sc.game === "predict")) togglePause();
+  startRun();
+}
+
+function renderEvidence() {
+  const row = EVIDENCE[P.failure];
+  $("evidence").hidden = !row;
+  if (!row) return;
+  $("evidence-sub").textContent = `fault: ${FAULTS[P.failure][0]} · 40x40 grid, 12 agents, 3 faulty, radius 8, 600 ticks`;
+  $("evidence-bars").innerHTML = COMM_MODES.map(m =>
+    `<div class="bar"><span style="color:${MODE_COLORS[m]}">${m}</span>` +
+    `<span><i style="width:${row[m]}%;background:${MODE_COLORS[m]}"></i></span><b>${row[m]}%</b></div>`).join("");
+}
+
+function renderGame() {
+  const g = view.game, box = $("game");
+  if (!g) { box.innerHTML = ""; return; }
+  const [right, total] = tally[g.kind];
+  const score = `<span class="tally">visitors so far: ${right} of ${total} right</span>`;
+  if (g.kind === "predict") {
+    if (g.answer === null) {
+      box.innerHTML = "<span>Your bet: which swarm gathers at the source first?</span>" +
+        COMM_MODES.map(m => `<button data-m="${m}" style="color:${MODE_COLORS[m]}">${m}</button>`).join("") + score;
+      box.querySelectorAll("button").forEach(b => b.onclick = () => { g.answer = b.dataset.m; renderGame(); if (paused) togglePause(); });
+    } else if (!g.result) box.innerHTML = `<span>You bet on <b style="color:${MODE_COLORS[g.answer]}">${g.answer}</b>. Watch.</span>${score}`;
+    else box.innerHTML = `<span class="verdict" style="color:${g.result.hit ? C.good : C.faulty}">${g.result.text}</span>${score}`;
+  } else {
+    box.innerHTML = g.result
+      ? `<span class="verdict" style="color:${g.result.hit ? C.good : C.faulty}">${g.result.text}</span>` +
+        `<button id="again">Play again</button>${score}`
+      : `<span>Click the agent you think is lying.</span>${score}`;
+    if (g.result) $("again").onclick = () => applyScenario(view.scenario);
+  }
+}
+
+function settle(g, hit, text) {
+  g.result = { hit, text };
+  tally[g.kind][0] += hit; tally[g.kind][1] += 1;
+  localStorage.setItem("swarm-tally", JSON.stringify(tally));
+  renderGame();
+}
+
+function checkPrediction(t) {
+  const g = view.game;
+  if (!g || g.kind !== "predict" || g.result) return;
+  if (g.answer === null) return;
+  const done = run.panes.filter(p => frameAt(p, t).conv !== null).map(p => p.comm);
+  const over = run.panes.every(p => { const f = frameAt(p, t); return f.conv !== null || f.rec.tick >= run.setup.max_ticks; });
+  if (done.length) settle(g, done.includes(g.answer), done.includes(g.answer)
+    ? `Right: ${done.join(" and ")} gathered first, at tick ${t}.`
+    : `Not this time: ${done.join(" and ")} gathered first, at tick ${t}.`);
+  else if (over) settle(g, false, "No swarm gathered in time.");
 }
 
 function syncSeverity() {
@@ -302,6 +436,7 @@ function setupView(r) {
     `<span><i style="background:${C.agent};border-radius:50%"></i>agent</span>`,
     `<span><i style="border:2px solid ${C.agent}"></i>start cell</span>`,
     faultKey,
+    `<span><i style="border:2px solid ${LURED};border-radius:50%"></i>lured to a false peak</span>`,
     `<span><i style="border:2px solid ${C.ink};transform:rotate(45deg) scale(.8)"></i>swarm's best guess</span>`,
     `<span><b style="color:${C.found}">★</b> true source</span>`,
     `<span><i style="border:1px dashed ${C["ink-2"]};border-radius:50%"></i>arrival zone</span>`,
@@ -309,13 +444,15 @@ function setupView(r) {
     `<span><i style="background:${C.wall}"></i>wall</span>`,
   ].join("");
 
-  const labels = ["Tick", "Agents at source", "Closest agent", "Best guess off by", "Messages this tick",
+  const labels = ["Tick", "Agents at source", "Lured", "Closest agent", "Best guess off by", "Messages this tick",
     "Map explored", "Energy used", "Energy per agent"];
   if (n > 1) labels.unshift("Outcome");
   const head = n > 1 ? `<tr><td></td>${r.panes.map(p => `<th>${p.comm}</th>`).join("")}</tr>` : "";
+  $("status").className = n > 1 ? "compact" : "";
   $("status").innerHTML = head + labels.map(l => `<tr><td>${l}</td>${r.panes.map(() => "<td></td>").join("")}</tr>`).join("");
   r.cells = [...$("status").querySelectorAll("tr")].slice(n > 1 ? 1 : 0).map(tr => [...tr.querySelectorAll("td")].slice(1));
   r.shownTick = -1;
+  renderEvidence();
 }
 
 function renderField(s) {
@@ -375,6 +512,15 @@ function nearestFree({ fx, fy }) {
 function onPress(pane, e) {
   if (!run?.setup || e.button !== 0) return;
   const at = cellAt(pane, e), [sx, sy] = view.source;
+  const g = view.game;
+  if (g?.kind === "liar" && !g.result && pane.shown) {
+    const d = pane.shown.map(([x, y]) => (x - at.fx) ** 2 + (y - at.fy) ** 2), i = d.indexOf(Math.min(...d));
+    if (d[i] <= 2.5 ** 2) {
+      const hit = pane.faulty.has(i);
+      settle(g, hit, hit ? `Caught it: agent ${i} was the liar.` : `Agent ${i} was honest. The liar is now shown in red.`);
+      return;
+    }
+  }
   if ((at.fx - sx) ** 2 + (at.fy - sy) ** 2 <= 2.5 ** 2) {
     drag = { pane, cell: view.source };
     pane.canvas.setPointerCapture(e.pointerId);
@@ -421,7 +567,9 @@ function drawPane(pane, p) {
   const tick = b.rec.tick;
   const live = s.fault !== "none" && tick >= s.onset;
   const color = FAULT_COLORS[s.fault] || C.faulty;
-  const broken = pos.map((_, i) => live && pane.faulty.has(i));
+  const hidden = view.game?.kind === "liar" && !view.game.result;
+  const broken = pos.map((_, i) => live && !hidden && pane.faulty.has(i));
+  pane.shown = pos;
 
   const src = drag ? drag.cell : view.source;
   ctx.setLineDash([4, 3]);
@@ -437,6 +585,15 @@ function drawPane(pane, p) {
   ctx.beginPath();
   for (const [i, j] of b.links) { ctx.moveTo(X(pos[i][0]), X(pos[i][1])); ctx.lineTo(X(pos[j][0]), X(pos[j][1])); }
   ctx.stroke();
+  // A dot travelling each link marks the exchange; its position within the tick is decoration.
+  if (b.links.length <= 400) {
+    ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = 0.9;
+    for (const [i, j] of b.links) {
+      ctx.beginPath();
+      ctx.arc(X(pos[i][0] + (pos[j][0] - pos[i][0]) * frac), X(pos[i][1] + (pos[j][1] - pos[i][1]) * frac), 1.6 * small + 0.6, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
   ctx.globalAlpha = 1;
 
   ctx.lineWidth = 1.8 * small; ctx.lineCap = "round";
@@ -452,6 +609,12 @@ function drawPane(pane, p) {
     }
   });
   ctx.globalAlpha = 1;
+
+  const pulse = 1 + 0.25 * Math.sin(performance.now() / 180);
+  ctx.strokeStyle = LURED; ctx.lineWidth = 2 * small;
+  for (const i of b.lured) {
+    ctx.beginPath(); ctx.arc(X(pos[i][0]), X(pos[i][1]), cs * 1.1 * pulse * Math.max(small, 0.8), 0, 2 * Math.PI); ctx.stroke();
+  }
 
   pos.forEach((q, i) => {
     ctx.beginPath();
@@ -521,6 +684,7 @@ function renderStatus(t) {
     const texts = [
       compact ? `${rec.tick}` : `${rec.tick} / ${s.max_ticks}`,
       `${rec.n_arrived} / ${rec.n_active}${compact ? "" : `   (need ${s.need})`}`,
+      `${f.lured.length}`,
       `${rec.min_distance} steps`,
       `${rec.belief_error} steps`,
       `${rec.n_messages}`,
@@ -558,7 +722,7 @@ function loop(ts) {
     }
     for (const pane of run.panes) drawPane(pane, playhead);
     const t = Math.floor(playhead);
-    if (t !== run.shownTick) { renderStatus(t); run.shownTick = t; }
+    if (t !== run.shownTick) { renderStatus(t); checkPrediction(t); run.shownTick = t; }
     const s = run.setup;
     const top = Math.max(...run.panes.map(pane => frameAt(pane, t + 1).rec.energy_used));
     while (top > s.energyMax) s.energyMax *= 2;
@@ -570,7 +734,11 @@ function loop(ts) {
 }
 
 buildPanel();
-startRun();
+initControls();
+renderEvidence();
+// A booth laptop can open straight into a scenario: http://127.0.0.1:8765/#2
+const opening = +location.hash.slice(1);
+if (opening >= 1 && opening <= SCENARIOS.length) applyScenario(opening - 1); else startRun();
 requestAnimationFrame(loop);
 </script>
 </body>

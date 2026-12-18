@@ -1,105 +1,133 @@
-# Coordination Failure in Multi-Agent Search
+# Who Can Hear the Liar?
 
-A swarm of agents on a walled 2D grid hunts a hidden **source** cell — think a
-fire, a gas leak, a heat signature — using nothing but the noisy scalar field
-reading at the cells it can touch, plus whatever its peers tell it.
+**An interactive testbed for communication faults in multi-agent source search.**
+AAMAS 2027 Demonstration Track · [paper (PDF)](paper/who-can-hear-the-liar.pdf) · BITS Pilani, Hyderabad Campus
 
-No agent is ever given the source position. No central controller has global
-vision. Convergence has to emerge from local sensing, local movement and
-peer-to-peer messages.
+A swarm of agents searches a walled grid for a hidden source, such as a fire or a
+gas leak. Each agent has only noisy readings of the cells it can touch, plus what
+its peers tell it. Talking makes the swarm faster. It also gives one faulty agent a
+route into every other agent's beliefs.
 
-Communication makes such a swarm roughly three times faster. It also gives one
-agent's error a route into everybody else's belief. **This project measures which
-communication topology buys the most speed for the least exposure**, by injecting
-one fault at a time into a swarm that otherwise works.
+The testbed shows that trade-off on one map, live, and then measures it over many.
+Visitors pick one of four communication topologies, inject one of five faults, and
+watch all four topologies search **the same map** side by side. A headless runner
+turns the same setting into paired statistics over seeds.
 
-![results](progress/results.png)
+![Live view: four topologies on seed 3 while three agents lie](docs/live_view.png)
 
-## The result in one paragraph
+*Scenario 2, "Who can hear the liar?": three agents (red) broadcast every reading
+tripled. Pink rings mark agents lured to a false peak. The blackboard (A) has
+already gathered at the source; gossip (C) is still carrying the lie.*
 
-The two topologies that relay hearsay — a global blackboard and local gossip —
-are the fastest when healthy and the most fragile when faulted. Delayed messages
-take them from 100% convergence to 30% and 35%; a single lying agent takes them
-to 65% and 70%. The topology that broadcasts **only first-hand observations** is
-untouched by delay (100%), resists the liar best (85%), and is the *fastest* of
-all in the healthy case.
+## Run the demo
 
-The reason is that relaying a claim separates it from the only agent able to
-falsify it. An agent can correct a cell's reading only by standing on it and
-measuring it, and for that correction to stick it must reach its peers before
-they re-assert the old value. When peers relay hearsay they are all holding
-un-retracted copies, so the correction races its own echo — and any delay at all
-makes it lose permanently. Measured: the swarm's peak claim falls 15 times per
-200 ticks with no delay and **exactly zero times with a one-tick delay**.
-
-Full write-up with the numbers, the mechanism and the limits: **[`progress/`](progress/)**.
-
-**These fault numbers are out of date.** They were measured with every agent
-starting on one shared cell, before agents started at spread stations, before
-the field got a gradient cutoff and before agents explored on flat ground. They
-have not been re-run. Fault-free, on a 40x40 grid with 12 agents over seeds 1-8
-(600-tick cap), the total ticks to converge are: `A` 931, `C` 4009, `B` 4360,
-`none` 4773. Only `A` reliably brings the swarm in: once one agent stands at the
-source, everyone hears it the next tick. `B` and `C` reach only agents within
-radio range of the finder or of a relay.
-
-## Running it
-
-Python 3.11+, `numpy` and `matplotlib`. Run from the repository root.
+Python 3.11+. Dependencies are `numpy` and `matplotlib` only. No network is needed.
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -e ".[dev]"
+.venv/Scripts/pip install -e ".[dev]"      # on Linux or macOS: .venv/bin/pip
 
-.venv/Scripts/python -m pytest -q                        # 77 tests
-.venv/Scripts/python -m swarm.sweep --seeds 20 --jobs 8  # the experiment -> results/
-.venv/Scripts/python start.py --seed 3                   # the live view in the browser, from any Python
-.venv/Scripts/python -m swarm.web --comm C --failure byzantine --n-faulty 2
-
-# agents start grouped around stations spread over the grid, fixed by --seed
-.venv/Scripts/python -m swarm.web --comm A --failure none --n-faulty 2 --agents 12 --seed 4
+python start.py --seed 3                    # opens the live view at http://127.0.0.1:8765/
 ```
 
-`python -m swarm.sweep --help` and `python -m swarm.web --help` list every knob.
+`start.py` relaunches itself under `.venv`, so it works from any Python. Every
+flag of `python -m swarm.web --help` passes through it.
 
-The live view has a control panel for every input of a run: communication mode,
-fault and its severity, number of faulty agents, fault start, agent count, comm
-radius, energy costs and spawn placement. Slider changes restart the run when
-the slider is released. "Compare with" runs a second mode, or all four, on the
-same seed; that is a picture of one map, not a result. Pause, Step and Speed
-control playback. Add `--compare B` or `--compare all` to start in that view.
-Drag the star to move the source, and pick "click map to place" to spawn the
-swarm around a clicked cell. The page opens at http://127.0.0.1:8765/; the
-Python process runs every tick and the page only animates between ticks it was sent.
+### The five scenarios
 
-Each step costs energy, and each transmission costs the sender energy per
-listener in range, even if the message is lost. Energy is measured only: it never
-stops an agent, and `--move-cost` and `--message-cost` set it on both CLIs.
+The bar at the top of the page runs the demonstration as a guided tour. Each
+scenario sets every control, shows a caption that says what to watch, and uses the
+paper's setting (40x40 grid, 12 agents, radius 8, seed 3), so the live map matches
+the evidence panel.
+
+| Key | Scenario | What the visitor does |
+|---|---|---|
+| `1` | **Does talking help?** | Bets on which topology gathers first, then watches all four with no fault. |
+| `2` | **Who can hear the liar?** | Three agents lie. Bets again, and counts the pink rings per topology. |
+| `3` | **Range is everything** | Radio range cut to 4. Drags the radius slider to 16 and watches gossip recover. |
+| `4` | **From picture to evidence** | Compares one live run against the 20-seed result for the same fault. |
+| `5` | **Spot the liar** | One hidden liar in a gossip swarm, on a fresh random map. Clicks the suspect. |
+
+The page keeps a running score of visitor bets and guesses in the browser.
+
+Open a scenario directly with a hash, for a booth laptop: `http://127.0.0.1:8765/#2`.
+
+| Key | Action |
+|---|---|
+| `1`-`5` | start a scenario |
+| `space` | pause or resume |
+| `s` | step one tick |
+| `r` | restart with new start cells |
+| `p` | presenter mode: hide the control panel, larger type |
+| `f` | full screen |
+
+The left panel controls every input of a run: topology, comparison, fault and its
+severity, number of faulty agents, fault onset, agent count, radio radius, energy
+costs, spawn placement and exploration strategy. Drag the star to move the source.
+Pick "click map to place" to spawn the swarm around a clicked cell.
+
+The Python server runs the real simulation and streams each tick to the page as
+one JSON line. The page draws only ticks it received. Movement between two ticks
+is interpolated for display; the simulation has already decided both endpoints.
+
+## The result
+
+Convergence over 20 paired seeds, % (median ticks among converged runs).
+40x40 grid, 12 agents of which 3 faulty, radio radius 8, 600-tick cap.
+
+| Fault | `none` | `A` blackboard | `B` local, own readings | `C` gossip |
+|---|---|---|---|---|
+| control | 30 (535) | **100 (94)** | 60 (427) | 65 (348) |
+| silent | 15 (501) | **100 (98)** | 50 (414) | 50 (388) |
+| biased | 5 (368) | **100 (89)** | 40 (419) | 40 (289) |
+| byzantine | 30 (535) | **100 (86)** | 55 (407) | 60 (305) |
+| stale | 30 (535) | **100 (98)** | 50 (421) | 50 (289) |
+| lossy | 30 (535) | **100 (94)** | 50 (410) | 55 (365) |
+
+- The blackboard converges on every seed under every fault, at about 1.5 times the
+  energy of `B`. Once one agent stands on the source, every agent hears it the
+  next tick.
+- The radio-range topologies reach 40-65%. Range decides whether they work at all:
+  with no fault, radius 16 lifts gossip from 65% to 90% and `B` only from 60% to
+  65%. Radius 4 drops both to 45%.
+- Message faults leave `none` identical to its control, as they must.
+
+The raw rows are in [`paper/data/`](paper/data/). To reproduce them:
+
+```bash
+.venv/Scripts/python -m swarm.sweep --grid 40 --agents 12 --n-faulty 3 --comm-radius 8 \
+    --ticks 600 --seeds 20 --jobs 8 --out paper/data/sweep_40x40_12a
+.venv/Scripts/python -m swarm.sweep --grid 40 --agents 12 --n-faulty 3 --ticks 600 --seeds 20 --jobs 8 \
+    --comm B C --failure none byzantine --comm-radius 16 --out paper/data/radius_16
+```
+
+Use `--comm-radius 4 --out paper/data/radius_4` for the short-range run. The
+sweep is deterministic: seed 1 of the first command reproduces the committed rows
+exactly.
 
 ## How it works
 
 ### The world
 
 `swarm/grid.py` holds walls and 4-connected free space, validated to be fully
-connected, with BFS geodesic distance maps memoised per cell.
+connected, with breadth-first geodesic distance maps cached per cell.
 
-`swarm/field.py` puts a hidden source somewhere far from the swarm's start and defines
+`swarm/field.py` hides a source far from the swarm's start and defines
 
 ```
 value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std²)
 ```
 
-Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold
-and walls visibly bend the gradient. `decay_rate` scales with the grid, which
-creates two regimes on purpose: near the source an agent can climb the gradient,
-and further out it is buried in noise and only communication helps. Beyond
-`gradient_fraction` (default 0.1) of the grid's longer side from the source, the
-field reads zero plus noise.
+Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold.
+Beyond `gradient_fraction` (default 0.1) of the grid's longer side from the source
+the field is pure noise, so far from the source only communication helps.
 
 ### The agent
 
-An agent knows three things and nothing else: noisy readings of its own cell and
-its neighbours, its own history of those readings, and the messages it receives.
+An agent knows three things: noisy readings of its own cell and its neighbours, its
+own history of those readings, and the messages it receives. **No agent ever reads
+the source position.** The true position is used only by the metrics and the
+drawing.
 
 Each tick it senses, exchanges claims, then scores every free neighbour and steps
 to the best:
@@ -111,27 +139,14 @@ score(n) =  w  * momentum(n)                  # continuing the previous directio
          +  g  * sensed(n)                    # its own noisy reading of n
 ```
 
-`toward_*` is the distance the step *saves*, in {-1, 0, +1}, rather than a
-`1/(1+d)` proximity — the reciprocal form is flat enough at range that sensor
-noise outvotes it. `pull_*` switches the attraction off unless the target is
-elsewhere and meaningfully better, without which an agent is pinned to its own
-starting cell, which is its own first personal best.
+Below `signal_threshold` (three noise standard deviations) an agent has no
+gradient to follow, so it explores (`bfs`, `dfs`, `least`, `levy` or `random`)
+until it reads signal itself or hears a claim of at least `found_fraction` of
+`t_max`, meaning a peer is standing on the source. Measuring a cell overrules
+hearsay about it, **downward included**; without that, one lucky noisy reading
+becomes permanent swarm dogma.
 
-An agent whose own reading is below `signal_threshold` (default 6, three noise
-standard deviations) has no gradient to follow, so it explores, with the search
-mode chosen by `--search`: `bfs`, `dfs`, `least`, `levy` or `random`. It stops
-exploring when it reads signal itself, or when it hears a claim of at least
-`found_fraction` (default 0.9) of `t_max`, meaning a peer is standing at the
-source. It then walks to that cell. Weaker claims are ignored from flat ground,
-because a noise peak followed by everyone herds the whole swarm onto an empty
-cell. Agents decide all of this from readings and messages only, never by asking
-the field how far the source is.
-
-Readings are averaged per cell, and measuring a cell you are standing on
-overrules hearsay about it, **downward included**. Without that, beliefs can only
-ratchet up and one lucky noisy reading becomes permanent swarm dogma.
-
-### The four communication modes
+### Four communication topologies
 
 | Mode | Who hears it | What is said |
 |---|---|---|
@@ -140,52 +155,78 @@ ratchet up and one lucky noisy reading becomes permanent swarm dogma.
 | `B` | within radius and line of sight | **only own measurements** |
 | `C` | within radius and line of sight | best claim known, **including hearsay** |
 
-`B` and `C` differ by one flag, and that flag turns out to be the whole story.
+`B` and `C` differ by one flag: whether relayed claims are forwarded.
 
-### The five faults
+### Five faults, one stage each
 
-One per stage of sense → communicate → move, so an effect can be attributed to a
-stage. `silent` (an agent crashes), `biased` (a sensor offset), `byzantine` (an
-inflated broadcast), `stale` (delayed delivery), `lossy` (dropped delivery), plus
-`none` as the control.
+Each fault corrupts exactly one stage of sense → communicate → move, so an effect
+can be attributed to a stage.
+
+| Fault | Stage | Effect |
+|---|---|---|
+| `silent` | all | faulty agents crash at onset |
+| `biased` | sense | faulty agents read every cell +30 |
+| `byzantine` | communicate | faulty agents broadcast readings x1.5 |
+| `stale` | communicate | every message arrives 5 ticks late |
+| `lossy` | communicate | every message is dropped with probability 0.5 |
+
+Count, severity and onset are adjustable in the live view and on the command line.
+
+### Metrics
+
+- **converged**: 80% of *active* agents within `arrival_radius` of the source. A
+  crashed agent cannot arrive, so it is not counted against the swarm.
+- `n_arrived`, `belief_error` (distance from the swarm's strongest claim to the
+  source), `misled_agents`, `cells_explored`, `energy_used`.
+- **lured** (live view only): agents whose best belief overstates the true field by
+  at least `signal_threshold`, at a cell away from the source. A noise peak or a
+  lie, never honest progress up the gradient.
+
+Energy is measured only. It never stops an agent: each step costs `--move-cost`,
+and each transmission costs the sender `--message-cost` per listener in range,
+even when the message is lost.
+
+**Conditions are compared paired by seed.** A seed fixes the walls, the source,
+the start cells, every agent's random stream and which agents are faulty.
+Comparing across seeds measures the map, not the condition.
 
 ## Layout
 
 ```
 swarm/
-  grid.py         walls, connectivity, memoised geodesic distance, line of sight
+  grid.py         walls, connectivity, cached geodesic distance, line of sight
   field.py        the hidden source and the scalar field
   agent.py        sensing, belief revision, messages, the movement rule
   failures.py     the fault injection layer
-  simulation.py   the tick, the four comm modes, the metrics
+  simulation.py   the tick, the four topologies, the metrics
   sweep.py        headless experiment runner -> CSV
-  web.py          live view server: runs the simulation, streams each tick to the page
-  web.html        live view page: canvas map, control panel, charts, side-by-side comparison
+  web.py          live view server: runs the simulation, streams each tick
+  web.html        live view page: maps, scenarios, games, evidence, charts
   visualize.py    GIF export (--save)
 start.py          launches the live view under the project venv
-tests/            77 tests
-progress/         the write-up, the figure, and what changed
-results/          sweep output
-docs/             literature tables, the proposal, and the original design plan
-docs/archive/     an abandoned earlier direction, kept for reference only
-pyproject.toml    dependencies, dev extra, pytest configuration
+tests/            80 tests (pytest)
+paper/            AAMAS 2027 demo paper: LaTeX source, figure, data behind its table
+slides/           presentation deck
+progress/         earlier write-up and figures (numbers predate the current code)
+results/          earlier sweep output
+docs/             literature tables, proposal, original design plan
 ```
 
-## Reading the metrics
+```bash
+.venv/Scripts/python -m pytest -q
+```
 
-Everything measured reads the true source position; **no agent ever does**.
+The paper builds with `latexmk -pdf who-can-hear-the-liar.tex` inside `paper/` (ACM `aamas` class,
+included).
 
-- `n_arrived` — agents within `arrival_radius` geodesic cells of the source
-- `belief_error` — how far the swarm's strongest claim is from the source
-- `misled_agents` — how many agents end up believing somewhere wrong
-- `cells_explored` — union of cells any agent has visited
-- `energy_used` — total cost of steps and transmissions so far; measured only, it
-  never limits an agent
+## Earlier results
 
-Convergence is judged against agents still **active**: a crashed agent cannot
-arrive, so counting it in the denominator would make crash faults unconvergeable
-by arithmetic rather than by coordination.
+`progress/` and `results/` record an earlier study in which every agent started on
+one shared cell. Its headline, that relay topologies collapse under delayed
+messages, does **not** hold under the current code: in the table above, `A`
+converges on every seed under `stale`. Quote the table above, not `progress/`.
 
-A seed fixes the walls, the source, the start cell, every agent's RNG and which
-agents are faulty, so conditions are compared **paired by seed**. Comparing across
-seeds measures the map, not the condition.
+## Authors
+
+Aryaman Srivastava, Triyansh Agrawal and Jayati Deshmukh, BITS Pilani, Hyderabad
+Campus. Code: [Responsible-Multi-Agent-Systems-Lab](https://github.com/Responsible-Multi-Agent-Systems-Lab).

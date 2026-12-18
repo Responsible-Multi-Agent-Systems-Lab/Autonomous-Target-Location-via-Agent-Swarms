@@ -10,6 +10,7 @@ the thing under study; smoothing between ticks is presentation only.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import random
@@ -25,6 +26,7 @@ from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.simulation import COMM_MODES, Simulation, station_start_positions
 
 PAGE = Path(__file__).with_name("web.html")
+EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data" / "sweep_40x40_12a" / "summary.csv"
 COMPARE_OPTIONS = ("off", *COMM_MODES, "all")
 
 
@@ -122,10 +124,35 @@ def comm_pairs(sim: Simulation) -> list[tuple[int, int]]:
     ]
 
 
+def lured(sim: Simulation) -> list[int]:
+    """Agents whose best belief overstates the true field by a signal's worth, at a cell away from the source.
+
+    A belief above the true value is a noise peak or a lie; one that merely reads real gradient near the
+    source is not counted, so the ring shows misinformation and not progress.
+    """
+    return [
+        a.agent_id for a in sim.agents
+        if a.active
+        and a.believed_best_reading - sim.field.value_at_deterministic(a.believed_best_position) >= a.signal_threshold
+        and sim.field.distance_to_source(a.believed_best_position) > sim.arrival_radius
+    ]
+
+
+def load_evidence(path: Path = EVIDENCE) -> dict:
+    if not path.exists():
+        return {}
+    table: dict = {}
+    with path.open(newline="") as f:
+        for row in csv.DictReader(f):
+            table.setdefault(row["failure_mode"], {})[row["comm_mode"]] = float(row["converged_pct"])
+    return table
+
+
 def frame(sim: Simulation, record, found) -> dict:
     leader = max(sim.agents, key=lambda a: a.believed_best_reading)
     return {
         "pos": [a.position for a in sim.agents],
+        "lured": lured(sim),
         "guess": leader.believed_best_position,
         "links": comm_pairs(sim),
         "rec": asdict(record),
@@ -175,7 +202,8 @@ def stream(p: dict):
 
 
 def make_handler(defaults: dict):
-    page = PAGE.read_text(encoding="utf-8").replace("__DEFAULTS__", json.dumps(defaults)).encode()
+    page = (PAGE.read_text(encoding="utf-8").replace("__DEFAULTS__", json.dumps(defaults))
+            .replace("__EVIDENCE__", json.dumps(load_evidence())).encode())
 
     class Handler(BaseHTTPRequestHandler):
         # One small write per tick; with Nagle on, each waits for a delayed ACK.

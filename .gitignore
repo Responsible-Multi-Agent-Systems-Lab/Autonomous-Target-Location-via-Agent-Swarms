@@ -13,3 +13,15 @@ metrics*.csv
 # Claude / personal
 
 .claude/worktrees/
+
+# LaTeX build output (paper/main.pdf is kept)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/template/
+paper/*.cut

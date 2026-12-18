@@ -42,13 +42,13 @@ the evidence panel.
 
 | Key | Scenario | What the visitor does |
 |---|---|---|
-| `1` | **Does talking help?** | Bets on which topology gathers first, then watches all four with no fault. |
-| `2` | **Who can hear the liar?** | Three agents lie. Bets again, and counts the pink rings per topology. |
+| `1` | **Does talking help?** | Watches all four topologies search the same map with no fault. |
+| `2` | **Who can hear the liar?** | Three agents lie. Counts the pink rings per topology. |
 | `3` | **Range is everything** | Radio range cut to 4. Drags the radius slider to 16 and watches gossip recover. |
 | `4` | **From picture to evidence** | Compares one live run against the 20-seed result for the same fault. |
 | `5` | **Spot the liar** | One hidden liar in a gossip swarm, on a fresh random map. Clicks the suspect. |
 
-The page keeps a running score of visitor bets and guesses in the browser.
+The page keeps a running score of visitor guesses in Spot the liar in the browser.
 
 Open a scenario directly with a hash, for a booth laptop: `http://127.0.0.1:8765/#2`.
 

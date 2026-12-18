@@ -184,11 +184,11 @@ const EVIDENCE = __EVIDENCE__;
 const PAPER = { grid: 40, agents: 12, comm_radius: 8, n_faulty: 3, ticks: 600, seed: 3, onset: 0,
   inflation: 1.5, bias: 30, delay: 5, loss_prob: 0.5, search: "bfs" };
 const SCENARIOS = [
-  { name: "Does talking help?", game: "predict", set: { compare: "all", failure: "none" },
+  { name: "Does talking help?", set: { compare: "all", failure: "none" },
     text: "Same map, same seed, four ways to talk. In the blackboard swarm (A), the tick one agent reaches the star every other agent turns toward it. The silent swarm has to stumble on it." },
-  { name: "Who can hear the liar?", game: "predict", set: { compare: "all", failure: "byzantine", inflation: 3 },
+  { name: "Who can hear the liar?", set: { compare: "all", failure: "byzantine", inflation: 3 },
     text: "Three agents (red) broadcast every reading tripled. A pink ring marks an agent lured to a false peak. Count the rings: which topology carries the lie to the whole swarm, and which keeps it local?" },
-  { name: "Range is everything", game: "predict", set: { compare: "all", failure: "none", comm_radius: 4 },
+  { name: "Range is everything", set: { compare: "all", failure: "none", comm_radius: 4 },
     text: "Radio range cut to 4 cells. B and C now hear almost nobody. Drag 'Comm radius' to 16 and watch gossip (C) recover." },
   { name: "From picture to evidence", set: { compare: "all", failure: "stale" },
     text: "One map is a story, not a result. The table on the right is the same fault over 20 paired seeds. Change the fault and compare the live run with the evidence." },
@@ -198,7 +198,7 @@ const SCENARIOS = [
 
 const P = { ...DEFAULTS };
 const view = { source: null, starts: null, spawnCentre: null, spawnMode: false, scenario: null, game: null };
-const tally = JSON.parse(localStorage.getItem("swarm-tally") || '{"predict":[0,0],"liar":[0,0]}');
+const tally = JSON.parse(localStorage.getItem("swarm-tally") || '{"liar":[0,0]}');
 let run = null;
 let playhead = 0, paused = false, stepTo = null, speed = 1, lastTs = null, drag = null;
 
@@ -296,7 +296,7 @@ function applyScenario(i) {
   Object.assign(P, PAPER, sc.set);
   if (P.seed === null) P.seed = Math.floor(Math.random() * 10000);
   Object.assign(view, { source: null, starts: null, spawnCentre: null, spawnMode: false, scenario: i });
-  view.game = sc.game ? { kind: sc.game, answer: null } : null;
+  view.game = sc.game ? { kind: sc.game } : null;
   $("tour").querySelectorAll("button").forEach((b, j) => b.classList.toggle("on", j === i));
   $("story").hidden = false;
   $("story-title").textContent = `${i + 1}. ${sc.name}`;
@@ -304,7 +304,7 @@ function applyScenario(i) {
   $("evidence").classList.toggle("lit", i === 3);
   buildPanel();
   renderGame();
-  if (paused !== (sc.game === "predict")) togglePause();
+  if (paused) togglePause();
   startRun();
 }
 
@@ -323,20 +323,11 @@ function renderGame() {
   if (!g) { box.innerHTML = ""; return; }
   const [right, total] = tally[g.kind];
   const score = `<span class="tally">visitors so far: ${right} of ${total} right</span>`;
-  if (g.kind === "predict") {
-    if (g.answer === null) {
-      box.innerHTML = "<span>Your bet: which swarm gathers at the source first?</span>" +
-        COMM_MODES.map(m => `<button data-m="${m}" style="color:${MODE_COLORS[m]}">${m}</button>`).join("") + score;
-      box.querySelectorAll("button").forEach(b => b.onclick = () => { g.answer = b.dataset.m; renderGame(); if (paused) togglePause(); });
-    } else if (!g.result) box.innerHTML = `<span>You bet on <b style="color:${MODE_COLORS[g.answer]}">${g.answer}</b>. Watch.</span>${score}`;
-    else box.innerHTML = `<span class="verdict" style="color:${g.result.hit ? C.good : C.faulty}">${g.result.text}</span>${score}`;
-  } else {
-    box.innerHTML = g.result
-      ? `<span class="verdict" style="color:${g.result.hit ? C.good : C.faulty}">${g.result.text}</span>` +
-        `<button id="again">Play again</button>${score}`
-      : `<span>Click the agent you think is lying.</span>${score}`;
-    if (g.result) $("again").onclick = () => applyScenario(view.scenario);
-  }
+  box.innerHTML = g.result
+    ? `<span class="verdict" style="color:${g.result.hit ? C.good : C.faulty}">${g.result.text}</span>` +
+      `<button id="again">Play again</button>${score}`
+    : `<span>Click the agent you think is lying.</span>${score}`;
+  if (g.result) $("again").onclick = () => applyScenario(view.scenario);
 }
 
 function settle(g, hit, text) {
@@ -344,18 +335,6 @@ function settle(g, hit, text) {
   tally[g.kind][0] += hit; tally[g.kind][1] += 1;
   localStorage.setItem("swarm-tally", JSON.stringify(tally));
   renderGame();
-}
-
-function checkPrediction(t) {
-  const g = view.game;
-  if (!g || g.kind !== "predict" || g.result) return;
-  if (g.answer === null) return;
-  const done = run.panes.filter(p => frameAt(p, t).conv !== null).map(p => p.comm);
-  const over = run.panes.every(p => { const f = frameAt(p, t); return f.conv !== null || f.rec.tick >= run.setup.max_ticks; });
-  if (done.length) settle(g, done.includes(g.answer), done.includes(g.answer)
-    ? `Right: ${done.join(" and ")} gathered first, at tick ${t}.`
-    : `Not this time: ${done.join(" and ")} gathered first, at tick ${t}.`);
-  else if (over) settle(g, false, "No swarm gathered in time.");
 }
 
 function syncSeverity() {
@@ -735,7 +714,7 @@ function loop(ts) {
     }
     for (const pane of run.panes) drawPane(pane, playhead);
     const t = Math.floor(playhead);
-    if (t !== run.shownTick) { renderStatus(t); checkPrediction(t); run.shownTick = t; }
+    if (t !== run.shownTick) { renderStatus(t); run.shownTick = t; }
     const s = run.setup;
     const top = Math.max(...run.panes.map(pane => frameAt(pane, t + 1).rec.energy_used));
     while (top > s.energyMax) s.energyMax *= 2;

@@ -31,7 +31,12 @@ input[type=radio] { accent-color: var(--agent); margin: 0 6px 0 0; vertical-alig
 .slider b { color: var(--ink); }
 input[type=range] { width: 100%; accent-color: var(--agent); margin: 2px 0 0; }
 input:disabled { opacity: .35; }
-.buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 14px; }
+.buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.playback { position: sticky; top: -14px; margin: -14px -14px 0; padding: 14px 14px 6px;
+  background: var(--surface); border-bottom: 1px solid var(--baseline); z-index: 1; }
+details.sec { margin: 0 -14px; padding: 0 14px 10px; border-bottom: 1px solid var(--baseline); color: var(--ink); }
+details.sec > summary { font-size: 14px; font-weight: 600; color: var(--ink); padding: 12px 0 2px; }
+details.sec > summary::marker { color: var(--muted); }
 button {
   background: var(--grid); color: var(--ink); border: 1px solid var(--baseline); border-radius: 4px;
   padding: 7px 0; font: inherit; cursor: pointer;
@@ -90,25 +95,33 @@ body.presenter #story b { font-size: 19px; }
 </head>
 <body>
 <aside>
-  <h2>Controls</h2>
-  <h3>Communication</h3>
-  <div id="comm"></div>
-  <h3>Compare with</h3>
-  <div id="compare" class="row"></div>
-  <h3>Fault</h3>
-  <details><summary>what is this?</summary><div id="fault-info"></div></details>
-  <div id="failure"></div>
-  <div id="sliders"></div>
-  <h3>Spawn</h3>
-  <div id="spawn"></div>
-  <div id="spawn-hint" class="hint" hidden>click an empty cell on the map</div>
-  <h3>Search mode</h3>
-  <div id="search"></div>
-  <div class="slider"><div><span>Speed</span><b id="speed-val">1.00x</b></div>
-    <input id="speed" type="range" min="0.25" max="8" step="0.25" value="1"></div>
-  <div class="buttons">
-    <button id="pause">Pause</button><button id="step">Step</button><button id="restart">Restart</button>
+  <div class="playback">
+    <div class="buttons">
+      <button id="pause">Pause</button><button id="step">Step</button><button id="restart">Restart</button>
+    </div>
+    <div class="slider"><div><span>Speed</span><b id="speed-val">1.00x</b></div>
+      <input id="speed" type="range" min="0.25" max="8" step="0.25" value="1"></div>
   </div>
+  <details class="sec" open><summary>Network</summary>
+    <h3>Topology</h3>
+    <div id="comm"></div>
+    <h3>Compare with</h3>
+    <div id="compare" class="row"></div>
+    <div id="net-sliders"></div>
+  </details>
+  <details class="sec" open><summary>Fault</summary>
+    <details><summary>what is this?</summary><div id="fault-info"></div></details>
+    <div id="failure"></div>
+    <div id="fault-sliders"></div>
+  </details>
+  <details class="sec" open><summary>Swarm</summary>
+    <div id="swarm-sliders"></div>
+    <h3>Spawn</h3>
+    <div id="spawn"></div>
+    <div id="spawn-hint" class="hint" hidden>click an empty cell on the map</div>
+    <h3>Search mode</h3>
+    <div id="search" class="row"></div>
+  </details>
   <p class="hint">Keys: 1-5 scenarios · space pause · s step · r restart · p presenter mode · f full screen</p>
 </aside>
 <main>
@@ -201,7 +214,7 @@ function radios(container, name, options, current, label, onPick) {
   }
 }
 
-function slider(label, min, max, step, value, fmt, onCommit) {
+function slider(parent, label, min, max, step, value, fmt, onCommit) {
   const box = document.createElement("div");
   box.className = "slider";
   box.innerHTML = `<div><span>${label}</span><b></b></div><input type="range" min="${min}" max="${max}" step="${step}" value="${value}">`;
@@ -211,7 +224,7 @@ function slider(label, min, max, step, value, fmt, onCommit) {
   // A rebuild restarts the run, so commit on release, not on every drag event.
   input.addEventListener("change", () => onCommit(+input.value));
   show();
-  $("sliders").append(box);
+  $(parent).append(box);
   return { box, input, out, show };
 }
 
@@ -222,7 +235,7 @@ function set(key, value) {
 }
 
 function buildPanel() {
-  $("sliders").innerHTML = "";
+  for (const id of ["net-sliders", "fault-sliders", "swarm-sliders"]) $(id).innerHTML = "";
   radios($("comm"), "comm", COMM_MODES, P.comm, m => COMM_LABELS[m], m => set("comm", m));
   radios($("compare"), "compare", ["off", ...COMM_MODES, "all"], P.compare, m => m, m => set("compare", m));
   radios($("failure"), "failure", Object.keys(FAULTS), P.failure, m => `${FAULTS[m][0]} (${m})`, m => {
@@ -235,15 +248,15 @@ function buildPanel() {
   ).join("") + "<p>Crash, Liar and Bad sensor hit the 'Faulty agents' count, coloured on the map. " +
     "Delayed and Dropped messages hit every link, drawn red once the fault starts.</p>";
 
-  slider("Faulty agents", 0, 20, 1, P.n_faulty, v => v, v => set("n_faulty", v));
-  view.severity = slider("Fault severity", 0, 1, 0.01, 0, v => SEVERITY[P.failure] ? SEVERITY[P.failure][4](v) : "n/a",
+  slider("net-sliders", "Comm radius", 1, 25, 1, P.comm_radius, v => `${v} cells`, v => set("comm_radius", v));
+  slider("net-sliders", "Cost per message", 0, 2, 0.05, P.message_cost, v => v.toFixed(2), v => set("message_cost", v));
+  slider("fault-sliders", "Faulty agents", 0, 20, 1, P.n_faulty, v => v, v => set("n_faulty", v));
+  view.severity = slider("fault-sliders", "Fault severity", 0, 1, 0.01, 0, v => SEVERITY[P.failure] ? SEVERITY[P.failure][4](v) : "n/a",
     v => { if (SEVERITY[P.failure]) set(SEVERITY[P.failure][0], v); });
   syncSeverity();
-  slider("Fault starts at tick", 0, 200, 5, P.onset, v => v, v => set("onset", v));
-  slider("Agents", 2, 40, 1, P.agents, v => v, v => set("agents", v));
-  slider("Comm radius", 1, 25, 1, P.comm_radius, v => `${v} cells`, v => set("comm_radius", v));
-  slider("Cost per message", 0, 2, 0.05, P.message_cost, v => v.toFixed(2), v => set("message_cost", v));
-  slider("Cost per step", 0, 2, 0.1, P.move_cost, v => v.toFixed(1), v => set("move_cost", v));
+  slider("fault-sliders", "Fault starts at tick", 0, 200, 5, P.onset, v => v, v => set("onset", v));
+  slider("swarm-sliders", "Agents", 2, 40, 1, P.agents, v => v, v => set("agents", v));
+  slider("swarm-sliders", "Cost per step", 0, 2, 0.1, P.move_cost, v => v.toFixed(1), v => set("move_cost", v));
 
   radios($("spawn"), "spawn", ["stations", "click map to place"], "stations", m => m, m => {
     view.spawnMode = m !== "stations";

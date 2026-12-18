@@ -3,7 +3,7 @@ import threading
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from swarm.web import cluster_start_cells, make_handler, stream
+from swarm.web import cluster_start_cells, load_evidence, make_handler, stream
 
 PARAMS = dict(grid=20, agents=6, comm="C", compare="off", comm_radius=8.0, failure="byzantine", n_faulty=2,
               onset=0, inflation=1.5, bias=30.0, delay=5, loss_prob=0.5, move_cost=1.0, message_cost=0.1,
@@ -109,3 +109,18 @@ def test_hostile_requests_are_rejected_with_400():
             assert e.code == 400
     finally:
         server.shutdown()
+
+
+def test_lies_ring_agents_on_the_blackboard_and_honest_search_does_not():
+    paper = dict(PARAMS, grid=40, agents=12, comm="A", n_faulty=3, ticks=600)
+    _, honest = run(**{**paper, "failure": "none"})
+    _, lied = run(**{**paper, "failure": "byzantine", "inflation": 3.0})
+    assert all(not t["panes"][0]["lured"] for t in honest)
+    assert max(len(t["panes"][0]["lured"]) for t in lied) > 6
+
+
+def test_evidence_table_covers_every_fault_and_mode(tmp_path):
+    table = load_evidence()
+    assert set(table) == {"none", "silent", "byzantine", "stale", "lossy", "biased"}
+    assert all(set(row) == {"none", "A", "B", "C"} for row in table.values())
+    assert load_evidence(tmp_path / "missing.csv") == {}

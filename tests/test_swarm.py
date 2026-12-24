@@ -543,3 +543,27 @@ def test_recorded_links_are_the_pairs_in_range_before_the_move():
                     if a.agent_id < b.agent_id and sim._can_hear(a, b)}
         sim.run_tick()
         assert sim.last_links == expected
+
+
+def gather_ticks(seeds, **failure):
+    return [
+        Simulation(40, 40, num_agents=12, communication_mode="A", seed=s,
+                   failure=FailureModel(n_faulty=3, seed=s, **failure)).run(600)["convergence_tick"] or 601
+        for s in seeds
+    ]
+
+
+@pytest.mark.parametrize("mode", ["silent", "biased", "stale", "lossy"])
+def test_a_fault_does_not_speed_the_swarm_up(mode):
+    seeds = range(1, 9)
+    for healthy, faulty in zip(gather_ticks(seeds, mode="none"), gather_ticks(seeds, mode=mode)):
+        assert faulty >= healthy - 2
+
+
+def test_a_crashed_swarm_needs_as_many_arrivals_as_a_healthy_one():
+    for mode in ("none", "silent"):
+        sim = Simulation(40, 40, num_agents=12, communication_mode="A", seed=3,
+                         failure=FailureModel(mode=mode, n_faulty=3, seed=3))
+        sim.run(600)
+        assert sim.log[-1].n_arrived >= 8
+        assert all(r.n_arrived < 8 for r in sim.log[:-1])

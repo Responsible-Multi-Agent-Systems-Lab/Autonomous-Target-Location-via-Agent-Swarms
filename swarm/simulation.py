@@ -111,7 +111,7 @@ class Simulation:
         source: Cell | None = None,
         gradient_fraction: float = 0.1,
         start_cells: List[Cell] | None = None,
-        convergence_fraction: float = 0.8,
+        convergence_fraction: float = 2 / 3,
         move_cost: float = 1.0,
         message_cost: float = 0.1,
         verify_claims: bool = False,
@@ -266,13 +266,12 @@ class Simulation:
 
         record = self._measure(n_messages)
         self.log.append(record)
-        # Convergence is judged against the agents still running. A crashed agent
-        # cannot arrive, so counting it in the denominator would make the silent
-        # failure mode unconvergeable by arithmetic rather than by coordination.
+        # The same number of agents must arrive in every condition. A share of the agents
+        # still running asks less of a swarm that lost some, so crashes looked helpful.
+        # Two thirds of the roster stays reachable while a quarter of it is crashed.
         if (
             self.convergence_tick is None
-            and record.n_active > 0
-            and record.n_arrived >= self.convergence_fraction * record.n_active
+            and record.n_arrived >= self.convergence_fraction * len(self.agents) - 1e-9
         ):
             self.convergence_tick = self.tick_count
         return record

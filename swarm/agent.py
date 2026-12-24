@@ -71,8 +71,11 @@ class Agent:
         self.move_connectivity = move_connectivity
         self.levy_alpha = levy_alpha
         self.verify_claims = verify_claims
-        self.rng = random.Random(seed)
-        self.noise_rng = random.Random(None if seed is None else f"noise-{seed}")
+        self.seed = seed
+        self.rng = random.Random()
+        self.noise_rng = random.Random()
+        self._tick = 0
+        self._reseed()
 
         self.personal_best_position: Cell = start_pos
         self.personal_best_reading: float = float("-inf")
@@ -96,6 +99,16 @@ class Agent:
         self._sums: dict[Cell, float] = {}
         self._counts: dict[Cell, int] = {}
 
+    def _reseed(self) -> None:
+        """Give this tick its own random draws, whatever happened on earlier ticks.
+
+        On one running stream, a single late or missing message shifts every later draw.
+        The faulty swarm then searches along different random paths, and can win by luck.
+        """
+        if self.seed is not None:
+            self.rng.seed(f"move-{self.seed}-{self._tick}")
+            self.noise_rng.seed(f"noise-{self.seed}-{self._tick}")
+
     # -- Sense ---------------------------------------------------------
     def sense(self, field, bias: float = 0.0) -> float:
         """Read the current cell and update the personal best.
@@ -103,6 +116,8 @@ class Agent:
         *bias* is an additive sensor miscalibration injected by the failure layer;
         it is applied to the reading the agent believes, not to the field.
         """
+        self._tick += 1
+        self._reseed()
         sample = field.value_at(self.position, rng=self.noise_rng) + bias
         self._sums[self.position] = self._sums.get(self.position, 0.0) + sample
         self._counts[self.position] = self._counts.get(self.position, 0) + 1

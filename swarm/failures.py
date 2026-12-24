@@ -39,7 +39,9 @@ class FailureModel:
     n_faulty: int = 1
     onset_tick: int = 0
     lie_fraction: float = 1.0
-    bias: float = 30.0
+    # Low, not high: a sensor that reads too high reports the source from a few cells away,
+    # which calls the swarm sooner and makes the fault a help.
+    bias: float = -30.0
     delay: int = 5
     loss_prob: float = 0.5
     seed: int | None = None

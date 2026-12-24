@@ -863,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
     p.add_argument("--lie-fraction", type=float, default=1.0, help="byzantine claim, as a fraction of the source value")
-    p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
+    p.add_argument("--bias", type=float, default=-30.0, help="biased sensor offset")
     p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
     p.add_argument("--move-cost", type=float, default=1.0, help="energy per step")

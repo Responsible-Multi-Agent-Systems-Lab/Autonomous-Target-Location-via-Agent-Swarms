@@ -15,7 +15,7 @@ body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; c
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
 #panel { background: var(--card); border-right: 1px solid var(--line); padding: 20px 24px 24px; display: flex; flex-direction: column; }
-.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
 #ask { width: 34px; height: 34px; border: 1px solid var(--edge); border-radius: 50%; font: 700 18px/1 var(--head); }
 #ask:hover { background: var(--hover); }
 #theme { position: relative; width: 64px; height: 34px; border: 1px solid var(--edge); border-radius: 17px; background: var(--page); display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
@@ -23,9 +23,9 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
 #theme[aria-checked=true]::before { transform: translateX(30px); }
 #theme svg { width: 16px; height: 16px; position: relative; fill: none; stroke: var(--soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #theme[aria-checked=false] svg:first-child, #theme[aria-checked=true] svg:last-child { stroke: var(--card); }
-#panel h1 { font: 400 34px/1.08 var(--head); margin-bottom: 26px; }
-.group { border-top: 1px solid var(--line); padding: 18px 0 22px; }
-.group h2 { font: 700 21px/1.2 var(--head); margin-bottom: 12px; }
+#panel h1 { font: 400 34px/1.12 var(--head); margin-bottom: 32px; }
+.group { border-top: 1px solid var(--line); padding: 24px 0 28px; }
+.group h2 { font: 700 21px/1.2 var(--head); margin-bottom: 14px; }
 #panel select { font: inherit; width: 100%; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--page); color: var(--ink); cursor: pointer; }
 #panel select:hover { border-color: var(--ink); }
 #panel select option { background: var(--card); color: var(--ink); }
@@ -39,7 +39,7 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
   #panel select option:hover, #panel select option:focus-visible { background: var(--hover); }
   #panel select option:checked { font-weight: 700; }
 }
-#count { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; white-space: nowrap; }
+#count { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; white-space: nowrap; }
 #count[hidden] { display: none; }
 #count div { display: flex; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; }
 #count button { width: 42px; padding: 6px 0; }
@@ -47,11 +47,7 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
 #count button:hover { background: var(--hover); }
 #count button[aria-pressed=true] { background: var(--bad); color: #fff; }
 #count button:focus-visible { outline-offset: -3px; }
-.pick { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 0; text-align: left; color: var(--soft); }
-.pick::before { content: ""; box-sizing: border-box; width: 16px; height: 16px; flex: none; border: 1.5px solid var(--soft); border-radius: 50%; }
-.pick:hover, .pick[aria-pressed=true] { color: var(--ink); }
-.pick[aria-pressed=true]::before { border: 5px solid var(--ink); }
-.go { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin-top: auto; }
+.go { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; border-top: 1px solid var(--line); padding-top: 28px; }
 .go button { padding: 10px 6px; border: 1px solid var(--edge); border-radius: 6px; }
 .go button:hover { background: var(--hover); }
 #move { grid-column: 1 / -1; }
@@ -75,9 +71,10 @@ dialog .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 48px; ma
 dialog h3 { font: 700 21px/1.2 var(--head); border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; }
 dialog dt { font-size: 20px; margin-top: 9px; } dialog dd { margin: 0; color: var(--soft); font-size: 18px; }
 dialog dt.on { color: var(--alert); }
+dialog .key { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; } dialog .key h3, dialog .key p:last-child { grid-column: 1 / -1; }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 16px; } #panel h1 { font-size: 27px; margin-bottom: 16px; } .group { padding: 13px 0 15px; } .group h2 { font-size: 18px; margin-bottom: 9px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .pick { padding: 5px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 24px; } #panel h1 { font-size: 27px; margin-bottom: 24px; } .group { padding: 18px 0 22px; } .group h2 { font-size: 18px; margin-bottom: 10px; } .go { gap: 10px; padding-top: 22px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -93,12 +90,9 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   <h1>What breaks a swarm?</h1>
   <div class="group"><h2><label for="failure">What goes wrong</label></h2>
     <select id="failure"></select>
-    <div id="count" role="group" aria-label="How many liars">How many <div><button data-set="n_faulty:1" data-tip="1 robot lies.">1</button><button data-set="n_faulty:2" data-tip="2 robots tell the same lie.">2</button><button data-set="n_faulty:3" data-tip="3 robots tell the same lie.">3</button></div></div></div>
+    <div id="count" role="group" aria-label="How many liars">How many <div><button data-n="1" data-tip="1 robot lies.">1</button><button data-n="2" data-tip="2 robots tell the same lie.">2</button><button data-n="3" data-tip="3 robots tell the same lie.">3</button></div></div></div>
   <div class="group"><h2><label for="comm">Who hears a robot</label></h2>
     <select id="comm"></select></div>
-  <div class="group" role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
-    <button class="pick" data-set="verify_claims:false">Everything they hear</button>
-    <button class="pick" data-set="verify_claims:true">Their own check first</button></div>
   <div class="go"><button id="move"></button><button id="replay" data-tip="Plays the same run again from the start.">Replay</button><button id="next" data-tip="New walls, new robot places and a new leak.">Random map</button></div>
 </div>
 <main>
@@ -114,7 +108,6 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   <div class="cols">
     <div><h3>What goes wrong</h3><dl id="d-failure"></dl></div>
     <div><h3>Who hears a robot</h3><dl id="d-comm"></dl></div>
-    <div><h3>What robots believe</h3><dl id="d-verify_claims"></dl></div>
     <div class="key"><h3>On the map</h3>
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--robot)"/><circle cx="12" cy="8" r="7" style="fill:var(--robot)"/></svg>Working robot</p>
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Robot that believes the lie</p>
@@ -124,7 +117,7 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   </div>
 </dialog>
 <script>
-const state = { failure: "byzantine", comm: "A", verify_claims: false, n_faulty: 3, seed: __SEED__, source: null };
+const state = { failure: "byzantine", comm: "A", n_faulty: 3, seed: __SEED__, source: null };
 // Until the visitor places the leak or presses Start, the swarms wait at their start.
 let placing = true, hover = null;
 const LOOK = {
@@ -140,13 +133,7 @@ const RATE = 14, FAST = 4, CALM = matchMedia("(prefers-reduced-motion: reduce)")
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 let run = null, abort = null, before = 0;
 
-for (const b of $$("[data-set]")) {
-  const [key, raw] = b.dataset.set.split(":");
-  b.onclick = () => {
-    state[key] = key === "n_faulty" ? +raw : raw === "true";
-    start();
-  };
-}
+for (const b of $$("[data-n]")) b.onclick = () => { state.n_faulty = +b.dataset.n; start(); };
 for (const key of ["failure", "comm"]) $("#" + key).onchange = e => {
   state[key] = e.target.value;
   if (state.failure !== "byzantine") state.n_faulty = 3;
@@ -172,10 +159,7 @@ function nameOf(i) {
 async function start() {
   abort?.abort();
   abort = new AbortController();
-  for (const b of $$("[data-set]")) {
-    const [key, raw] = b.dataset.set.split(":");
-    b.setAttribute("aria-pressed", String(state[key]) === raw);
-  }
+  for (const b of $$("[data-n]")) b.setAttribute("aria-pressed", +b.dataset.n === state.n_faulty);
   // The old run must not play on under the new fault's title.
   run = null;
   onstate();
@@ -243,14 +227,11 @@ const HELP = {
     C: ["Nearby, passed on", "Robots inside the ring hear it, unless a wall is between them. They repeat it, so news travels far, robot to robot. A shared colour marks robots linked this way."],
     B: ["Nearby only", "Same ring, but nobody repeats what they hear. News stops after one step. Lines show who heard whom."],
     none: ["Nobody", "Radio off. Each robot searches alone."] },
-  verify_claims: { false: ["Everything they hear", "A robot follows the best claim it hears."],
-    true: ["Their own check first", "A robot ignores claims about squares it has measured itself."] },
 };
 for (const key of ["failure", "comm"]) {
   $("#" + key).innerHTML = Object.entries(HELP[key]).map(([v, [name, text]]) => `<option value="${v}" data-tip="${text}">${name}</option>`).join("");
   $("#" + key).value = state[key];
 }
-for (const v in HELP.verify_claims) $(`[data-set="verify_claims:${v}"]`).dataset.tip = HELP.verify_claims[v][1];
 
 const tip = $("#tip");
 function hint(e) {

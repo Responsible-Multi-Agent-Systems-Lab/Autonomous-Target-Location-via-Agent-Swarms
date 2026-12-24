@@ -7,7 +7,7 @@ import pytest
 from swarm.sweep import main as sweep
 from swarm.web import SETTING, Server, make_handler, stream
 
-REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "verify_claims": False, "n_faulty": 3}
+REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "n_faulty": 3}
 
 
 def run(**overrides):
@@ -69,7 +69,7 @@ def test_the_server_streams_one_json_line_per_tick(server):
 @pytest.mark.parametrize("bad", [
     "nonsense", "[]", "NaN", json.dumps({**REQUEST, "seed": -1}), json.dumps({**REQUEST, "seed": True}),
     json.dumps({**REQUEST, "comm": "Z"}), json.dumps({**REQUEST, "failure": ["none"]}),
-    json.dumps({**REQUEST, "verify_claims": 1}), json.dumps({**REQUEST, "n_faulty": 4}),
+    json.dumps({**REQUEST, "n_faulty": 4}),
     json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "failure": "silent", "n_faulty": 1}),
     json.dumps({**REQUEST, "source": [40, 0]}), json.dumps({**REQUEST, "source": [True, 1]}), json.dumps({**REQUEST, "source": 5}), '{"comm": "A", "failure": "none", "seed": NaN}', "[" * 4000,
 ])

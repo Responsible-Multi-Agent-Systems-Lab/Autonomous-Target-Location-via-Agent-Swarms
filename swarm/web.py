@@ -31,15 +31,13 @@ MAX_SEED = 999_999
 def check_request(p) -> dict:
     if not isinstance(p, dict):
         raise ValueError("Expected a JSON object.")
-    comm, failure, seed, verify, n = (p.get(k) for k in ("comm", "failure", "seed", "verify_claims", "n_faulty"))
+    comm, failure, seed, n = (p.get(k) for k in ("comm", "failure", "seed", "n_faulty"))
     if comm not in COMM_MODES:
         raise ValueError(f"comm must be one of {COMM_MODES}.")
     if failure not in FAILURE_MODES:
         raise ValueError(f"failure must be one of {FAILURE_MODES}.")
     if type(seed) is not int or not 0 <= seed <= MAX_SEED:
         raise ValueError(f"seed must be an integer in [0, {MAX_SEED}].")
-    if type(verify) is not bool:
-        raise ValueError("verify_claims must be true or false.")
     # The experiments vary the number of liars only.
     if type(n) is not int or n not in ((1, 2, 3) if failure == "byzantine" else (SETTING["n_faulty"],)):
         raise ValueError("n_faulty must be 3, or 1 to 3 for liars.")
@@ -49,7 +47,7 @@ def check_request(p) -> dict:
                 and all(type(v) is int and 0 <= v < SETTING["grid"] for v in source)):
             raise ValueError("source must be a cell of the grid.")
         source = tuple(source)
-    return {"comm": comm, "failure": failure, "seed": seed, "verify_claims": verify, "n_faulty": n, "source": source}
+    return {"comm": comm, "failure": failure, "seed": seed, "n_faulty": n, "source": source}
 
 
 def build_pair(p: dict) -> list[Simulation]:
@@ -61,7 +59,6 @@ def build_pair(p: dict) -> list[Simulation]:
             num_agents=SETTING["agents"],
             comm_radius=SETTING["comm_radius"],
             communication_mode=p["comm"],
-            verify_claims=p["verify_claims"],
             failure=FailureModel(mode=mode, n_faulty=p["n_faulty"], seed=p["seed"]),
             seed=p["seed"],
             source=p.get("source"),

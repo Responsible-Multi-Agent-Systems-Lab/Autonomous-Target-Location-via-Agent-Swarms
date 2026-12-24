@@ -3,7 +3,7 @@
 The server runs ``Simulation.run_tick`` and streams every tick to the page as one
 JSON line. The page only draws what arrived, so the picture stays evidence about
 the thing under study. The setting is the one the paper measures and is not
-adjustable here; use ``swarm.sweep`` for anything else.
+adjustable here, except that the visitor may move the leak; use ``swarm.sweep`` for anything else.
 
     python -m swarm.web --seed 3
 """
@@ -16,7 +16,7 @@ import json
 import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from itertools import chain
+from itertools import chain, product
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,7 +24,7 @@ from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.simulation import COMM_MODES, Simulation
 
 PAGE = Path(__file__).with_name("web.html")
-EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data" / "main"
+EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data"
 SETTING = {"grid": 40, "agents": 12, "n_faulty": 3, "comm_radius": 8.0, "ticks": 600}
 MAX_BODY = 4096
 MAX_SEED = 999_999
@@ -33,7 +33,7 @@ MAX_SEED = 999_999
 def check_request(p) -> dict:
     if not isinstance(p, dict):
         raise ValueError("Expected a JSON object.")
-    comm, failure, seed, verify = (p.get(k) for k in ("comm", "failure", "seed", "verify_claims"))
+    comm, failure, seed, verify, n = (p.get(k) for k in ("comm", "failure", "seed", "verify_claims", "n_faulty"))
     if comm not in COMM_MODES:
         raise ValueError(f"comm must be one of {COMM_MODES}.")
     if failure not in FAILURE_MODES:
@@ -42,7 +42,16 @@ def check_request(p) -> dict:
         raise ValueError(f"seed must be an integer in [0, {MAX_SEED}].")
     if type(verify) is not bool:
         raise ValueError("verify_claims must be true or false.")
-    return {"comm": comm, "failure": failure, "seed": seed, "verify_claims": verify}
+    # Only liars were measured in other numbers, so nothing else may be shown in them.
+    if type(n) is not int or n not in ((1, 2, 3) if failure == "byzantine" else (SETTING["n_faulty"],)):
+        raise ValueError("n_faulty must be 3, or 1 to 3 for liars.")
+    source = p.get("source")
+    if source is not None:
+        if not (isinstance(source, list) and len(source) == 2
+                and all(type(v) is int and 0 <= v < SETTING["grid"] for v in source)):
+            raise ValueError("source must be a cell of the grid.")
+        source = tuple(source)
+    return {"comm": comm, "failure": failure, "seed": seed, "verify_claims": verify, "n_faulty": n, "source": source}
 
 
 def build_pair(p: dict) -> list[Simulation]:
@@ -55,8 +64,9 @@ def build_pair(p: dict) -> list[Simulation]:
             comm_radius=SETTING["comm_radius"],
             communication_mode=p["comm"],
             verify_claims=p["verify_claims"],
-            failure=FailureModel(mode=mode, n_faulty=SETTING["n_faulty"], seed=p["seed"]),
+            failure=FailureModel(mode=mode, n_faulty=p["n_faulty"], seed=p["seed"]),
             seed=p["seed"],
+            source=p.get("source"),
         )
         for mode in ("none", p["failure"])
     ]
@@ -101,6 +111,7 @@ def stream(p: dict):
         "decoy": faulty.failure.decoy if p["failure"] == "byzantine" else None,
         "faulty": sorted(faulty.failure.faulty_ids),
         "max_ticks": SETTING["ticks"],
+        "radius": SETTING["comm_radius"],
         "frames": [frame(s) for s in sims],
     }
     for tick in range(1, SETTING["ticks"] + 1):
@@ -118,15 +129,19 @@ def stream(p: dict):
 
 
 def load_evidence(root: Path = EVIDENCE) -> dict:
-    """Measured results per rule, communication mode and fault. Empty if the sweep has not been run."""
+    """Measured results per rule, communication mode and fault. Empty if the sweep has not been run.
+
+    Fewer than three liars are filed as ``byzantine1`` and ``byzantine2``.
+    """
     table: dict = {}
-    for rule in ("trust", "verify"):
-        path = root / rule / "summary.csv"
+    parts = {"main": "", "liars_1": "1", "liars_2": "2"}
+    for (folder, suffix), rule in product(parts.items(), ("trust", "verify")):
+        path = root / folder / rule / "summary.csv"
         if not path.exists():
             continue
         with path.open(newline="") as f:
             for row in csv.DictReader(f):
-                table.setdefault(rule, {}).setdefault(row["comm_mode"], {})[row["failure_mode"]] = {
+                table.setdefault(rule, {}).setdefault(row["comm_mode"], {})[row["failure_mode"] + suffix] = {
                     "runs": int(row["runs"]),
                     "gathered": float(row["converged_pct"]),
                     "median": float(row["median_ticks"]) if row["median_ticks"] else None,
@@ -177,13 +192,13 @@ def make_handler(seed: int):
                 if not 0 < length <= MAX_BODY:
                     raise ValueError("Content-Length out of range.")
                 self.connection.settimeout(10)
-                p = check_request(json.loads(self.rfile.read(length)))
+                messages = stream(check_request(json.loads(self.rfile.read(length))))
+                # Building the swarms is what finds out that the chosen leak is inside a wall.
+                setup = next(messages)
                 self.connection.settimeout(None)
             except (ValueError, TypeError, OSError, RecursionError):
                 self.send_error(400)
                 return
-            messages = stream(p)
-            setup = next(messages)
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.end_headers()

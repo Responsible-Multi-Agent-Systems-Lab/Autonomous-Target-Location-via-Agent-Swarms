@@ -7,7 +7,7 @@ import pytest
 from swarm.sweep import main as sweep
 from swarm.web import SETTING, Server, load_evidence, make_handler, stream
 
-REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "verify_claims": False}
+REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "verify_claims": False, "n_faulty": 3}
 
 
 def run(**overrides):
@@ -69,7 +69,9 @@ def test_the_server_streams_one_json_line_per_tick(server):
 @pytest.mark.parametrize("bad", [
     "nonsense", "[]", "NaN", json.dumps({**REQUEST, "seed": -1}), json.dumps({**REQUEST, "seed": True}),
     json.dumps({**REQUEST, "comm": "Z"}), json.dumps({**REQUEST, "failure": ["none"]}),
-    json.dumps({**REQUEST, "verify_claims": 1}), '{"comm": "A", "failure": "none", "seed": NaN}', "[" * 4000,
+    json.dumps({**REQUEST, "verify_claims": 1}), json.dumps({**REQUEST, "n_faulty": 4}),
+    json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "failure": "silent", "n_faulty": 1}),
+    json.dumps({**REQUEST, "source": [40, 0]}), json.dumps({**REQUEST, "source": [True, 1]}), json.dumps({**REQUEST, "source": 5}), '{"comm": "A", "failure": "none", "seed": NaN}', "[" * 4000,
 ])
 def test_malformed_requests_are_rejected(server, bad):
     assert post(server, bad)[0] == 400
@@ -82,6 +84,26 @@ def test_other_websites_cannot_drive_the_server(server):
     assert post(server, body, Host="[")[0] == 403
     assert post(server, body, Origin="http://[")[0] == 403
     assert post(server, json.dumps({**REQUEST, "failure": "none"}), Origin="http://127.0.0.1:8765")[0] == 200
+
+
+def test_the_visitor_can_place_the_leak_but_not_inside_a_wall(server):
+    setup, _ = run(failure="none")
+    free = next([x, y] for x in range(40) for y in range(40) if (x, y) not in setup["walls"] and (x, y) != setup["source"])
+    _, body = post(server, json.dumps({**REQUEST, "failure": "none", "source": free}))
+    moved = json.loads(body.splitlines()[0])
+    assert moved["source"] == free
+    assert moved["walls"] == [list(w) for w in setup["walls"]]
+    assert post(server, json.dumps({**REQUEST, "source": list(setup["walls"][0])}))[0] == 400
+
+
+def test_one_liar_is_shown_as_one_liar():
+    setup, _ = run(n_faulty=1)
+    assert len(setup["faulty"]) == 1
+
+
+def test_evidence_keeps_liar_counts_apart():
+    trust = load_evidence()["trust"]["B"]
+    assert [trust[k]["gathered"] for k in ("byzantine1", "byzantine2", "byzantine")] == [30, 13, 5]
 
 
 def test_evidence_is_empty_before_a_sweep(tmp_path):

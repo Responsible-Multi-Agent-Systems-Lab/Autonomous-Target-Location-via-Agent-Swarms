@@ -33,6 +33,8 @@ you picked runs on the right. Both wait until you click a map to place the leak,
 In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
 and a shared colour marks robots that pass messages on to each other. Each swarm is
 drawn twice: from above, and as a 3D model that turns when dragged.
+When every working robot stands at the false leak, that run ends as fooled, and a button
+replays the map with robots that check claims for themselves.
 The page draws only what the real simulation streamed to it, at the setting the paper measures.
 
 ## The result

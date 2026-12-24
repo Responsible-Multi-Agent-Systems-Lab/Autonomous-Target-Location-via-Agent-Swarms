@@ -33,8 +33,7 @@ you picked runs on the right. Both wait until you click a map to place the leak,
 
 In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
 and a shared colour marks robots that pass messages on to each other. Drag a map to turn it.
-The dots under the maps show the measured result over 100 random maps for the current choice. The page draws only
-what the real simulation streamed to it, at the setting the paper measures.
+The page draws only what the real simulation streamed to it, at the setting the paper measures.
 
 ## The result
 
@@ -192,7 +191,7 @@ swarm/
   simulation.py   the tick, the four topologies, the metrics
   sweep.py        headless experiment runner -> CSV
   web.py          live view server: runs the simulation, streams each tick
-  web.html        live view page: two 3D maps, control panel, measured result
+  web.html        live view page: two 3D maps and a control panel
   visualize.py    older matplotlib viewer and GIF export (--save)
 start.py          launches the live view under the project venv
 tests/            pytest suite

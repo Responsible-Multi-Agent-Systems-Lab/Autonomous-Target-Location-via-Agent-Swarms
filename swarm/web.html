@@ -5,53 +5,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What breaks a swarm?</title>
 <style>
-:root { --ink: #2b2a27; --soft: #6d695f; --line: #dcd7ca; --bad: #d3342b; --robot: #2f6fd0; --fooled: #f2a516; --leak: #18703c; }
+:root { --ink: #2b2a27; --soft: #6d695f; --line: #dcd7ca; --bad: #d3342b; --robot: #2f6fd0; --fooled: #f2a516; --leak: #18703c;
+  --page: #f5f4f0; --card: #fff; --hover: #f0ede4; --alert: #d3342b; }
+.dark { color-scheme: dark; --ink: #ece8de; --soft: #aaa598; --line: #45433d; --robot: #6ea8ff; --fooled: #ffc04a; --leak: #23854a;
+  --page: #1c1d1b; --card: #262724; --hover: #34352f; --alert: #ff7a6e; }
 * { box-sizing: border-box; margin: 0; }
-body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; color: var(--ink); background: #f5f4f0;
+body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; color: var(--ink); background: var(--page);
   min-height: 100vh; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
-#panel { background: #fff; border-right: 1px solid var(--line); padding: 24px 20px; display: flex; flex-direction: column; gap: 22px; }
+#panel { background: var(--card); border-right: 1px solid var(--line); padding: 24px 20px; display: flex; flex-direction: column; gap: 22px; }
 #panel h1 { font-size: 30px; line-height: 1.05; font-weight: 400; }
 #panel h2 { font-size: 17px; font-weight: 400; color: var(--soft); margin-bottom: 6px; }
 #panel button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 5px; }
-#panel select { font: inherit; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: var(--ink); color: #fff; cursor: pointer; }
-#panel .faults select { background: var(--bad); }
-#panel select option { background: #fff; color: var(--ink); }
-#panel button:hover { background: #f0ede4; }
-#panel button[aria-pressed=true] { background: var(--ink); color: #fff; }
+#panel select { font: inherit; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: var(--ink); color: var(--card); cursor: pointer; }
+#panel .faults select { background: var(--bad); color: #fff; }
+#panel select option { background: var(--card); color: var(--ink); }
+#panel button:hover { background: var(--hover); }
+#panel button[aria-pressed=true] { background: var(--ink); color: var(--card); }
 #panel .faults button[aria-pressed=true] { background: var(--bad); }
 #panel .row { display: flex; gap: 6px; white-space: nowrap; padding: 10px 0 0; align-items: center; color: var(--soft); }
 #panel .row button { width: 40px; text-align: center; padding: 5px 0; border: 1px solid var(--line); color: var(--ink); }
 #panel .row button[aria-pressed=true] { color: #fff; }
 #panel .row[hidden] { display: none; }
 .go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
-#panel #move { grid-column: 1 / -1; }
+#panel #move, #panel #theme { grid-column: 1 / -1; }
 #panel #move.start { background: var(--leak); border-color: var(--leak); color: #fff; }
 #panel .go button, #panel #ask { border: 1px solid var(--ink); text-align: center; }
 main { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 10px 30px; grid-template-columns: 1fr 1fr; padding: 18px 34px; max-width: 1640px; width: 100%; margin: 0 auto; }
 #now { grid-column: 1 / -1; text-align: center; font-size: 27px; min-height: 2.6em; display: grid; place-content: center; }
 section { display: grid; justify-items: center; min-width: 0; }
 section h2 { font-size: 30px; font-weight: 400; }
-canvas { width: 100%; aspect-ratio: 1.42; max-height: calc(100vh - 390px); display: block; cursor: grab; touch-action: none; }
+canvas { width: 100%; aspect-ratio: 1.42; max-height: calc(100vh - 340px); display: block; cursor: grab; touch-action: none; }
 canvas:active { cursor: grabbing; }
 .placing canvas { cursor: crosshair; }
-.score { display: grid; grid-template-columns: auto auto; gap: 34px; align-items: center; min-height: 128px; }
+.score { text-align: center; min-height: 116px; }
 .score b { font-weight: 400; font-size: 76px; line-height: .95; display: block; font-variant-numeric: tabular-nums; }
-.score > div:first-child { min-width: 190px; }
-.lost b, .lost .verdict { color: var(--bad); }
-.pegs { display: grid; grid-template-columns: repeat(25, 9px); gap: 3px; margin-bottom: 7px; }
-.pegs i { height: 9px; border-radius: 50%; background: #dcd7ca; } .pegs i.y { background: var(--robot); }
-dialog { border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
+.lost b, .lost .verdict { color: var(--alert); }
+dialog { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
 dialog::backdrop { background: rgba(43, 42, 39, .45); }
 dialog h2 { font-size: 30px; font-weight: 400; margin-bottom: 4px; }
 dialog .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 48px; margin-top: 20px; }
 dialog h3 { font-size: 21px; font-weight: 400; color: var(--soft); border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; }
 dialog dt { font-size: 20px; margin-top: 9px; } dialog dd { margin: 0; color: var(--soft); font-size: 18px; }
-dialog dt.on { color: var(--bad); }
+dialog dt.on { color: var(--alert); }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px; gap: 12px; } #panel h1 { font-size: 25px; } #panel h2 { font-size: 15px; margin-bottom: 2px; } #panel button { padding: 5px 10px; } #panel select { padding: 6px 8px; } #now { font-size: 21px; } section h2 { font-size: 23px; } .score { min-height: 96px; gap: 20px; } .score b { font-size: 54px; } .score > div:first-child { min-width: 130px; } .pegs { grid-template-columns: repeat(25, 7px); gap: 2px; } .pegs i { height: 7px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px; gap: 12px; } #panel h1 { font-size: 25px; } #panel h2 { font-size: 15px; margin-bottom: 2px; } #panel button { padding: 5px 10px; } #panel select { padding: 6px 8px; } #now { font-size: 21px; } section h2 { font-size: 23px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -67,12 +67,12 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   <div role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
     <button data-set="verify_claims:false">Everything they hear</button>
     <button data-set="verify_claims:true">Their own check first</button></div>
-  <div class="go"><button id="move"></button><button id="replay">Replay</button><button id="next">New map</button></div>
+  <div class="go"><button id="move"></button><button id="replay">Replay</button><button id="next">New map</button><button id="theme"></button></div>
 </div>
 <main>
   <p id="now" aria-live="polite"></p>
-  <section><h2>Healthy swarm</h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div><div><div class="pegs"></div><span class="pct"></span></div></div></section>
-  <section><h2 id="faulty"></h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div><div><div class="pegs"></div><span class="pct"></span></div></div></section>
+  <section><h2>Healthy swarm</h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
+  <section><h2 id="faulty"></h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
 </main>
 <dialog id="help" aria-labelledby="ht">
   <button id="shut">Close</button>
@@ -83,18 +83,26 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
     <div><h3>Who hears a robot</h3><dl id="d-comm"></dl></div>
     <div><h3>What robots believe</h3><dl id="d-verify_claims"></dl></div>
     <div class="key"><h3>On the map</h3>
-      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" fill="#2f6fd0"/><circle cx="12" cy="8" r="7" fill="#2f6fd0"/></svg>Working robot</p>
-      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" fill="#f2a516"/><circle cx="12" cy="8" r="7" fill="#f2a516"/></svg>Robot that believes the lie</p>
-      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" fill="#d3342b"/><path d="M5 1h14v14H5z" fill="#d3342b"/></svg>Broken or lying robot</p>
-      <p><svg viewBox="0 0 24 32"><circle cx="12" cy="18" r="10" fill="#18703c" opacity=".5"/><circle cx="12" cy="24" r="6" fill="#18703c"/></svg>Gas, at the real leak</p>
-      <p>Gathered: 8 robots are at the leak. One tick is one step. Drag a map to turn it. The 100 maps have the leak at a random place far from the robots.</p></div>
+      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--robot)"/><circle cx="12" cy="8" r="7" style="fill:var(--robot)"/></svg>Working robot</p>
+      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Robot that believes the lie</p>
+      <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--bad)"/><path d="M5 1h14v14H5z" style="fill:var(--bad)"/></svg>Broken or lying robot</p>
+      <p><svg viewBox="0 0 24 32"><circle cx="12" cy="18" r="10" style="fill:var(--leak)" opacity=".5"/><circle cx="12" cy="24" r="6" style="fill:var(--leak)"/></svg>Gas, at the real leak</p>
+      <p>Gathered: 8 robots are at the leak. One tick is one step. Drag a map to turn it.</p></div>
   </div>
 </dialog>
 <script>
-const EVIDENCE = __EVIDENCE__;
 const state = { failure: "byzantine", comm: "A", verify_claims: false, n_faulty: 3, seed: __SEED__, source: null };
 // Until the visitor places the leak or presses Start, the swarms wait at their start.
 let placing = true, hover = null;
+const LOOK = {
+  light: { page: "#f5f4f0", soil: [146, 126, 102], ground: "#b9cf9c", wall: [228, 217, 194], roof: "#f8f3e7", gas: "24,112,60", glow: .55,
+    robot: "#2f6fd0", fooled: "#f2a516", edge: "rgba(43,42,39,.6)", link: "rgba(43,42,39,.16)", ring: "47,111,208", bad: "211,52,43", alone: "90,88,80", real: "#12572f", lie: "#c02a22",
+    group: ["124,58,168", "0,131,143", "176,84,24", "190,40,110", "70,90,190", "95,110,20"] },
+  dark: { page: "#1c1d1b", soil: [88, 77, 64], ground: "#46573f", wall: [138, 132, 119], roof: "#a9a393", gas: "110,225,150", glow: .5,
+    robot: "#6ea8ff", fooled: "#ffc04a", edge: "rgba(15,15,14,.75)", link: "rgba(236,232,222,.2)", ring: "130,180,255", bad: "255,96,84", alone: "190,186,174", real: "#8ff0b2", lie: "#ff9086",
+    group: ["206,150,255", "70,215,225", "255,165,90", "255,130,185", "150,170,255", "200,220,90"] },
+};
+let look = LOOK.light;
 const RATE = 14, FAST = 4, CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 let run = null, abort = null, before = 0;
@@ -115,10 +123,13 @@ $("#replay").onclick = () => { if (run && !placing) run.clock = 0; };
 $("#next").onclick = () => { state.seed = Math.floor(Math.random() * 1000) + 101; state.source = null; placing = true; start(); };
 $("#move").onclick = () => { placing = !placing; hover = null; if (run) run.clock = 0; onstate(); };
 
-function evidence(healthy) {
-  const mode = healthy ? "none" : state.failure + (state.n_faulty < 3 ? state.n_faulty : "");
-  return EVIDENCE[state.verify_claims ? "verify" : "trust"]?.[state.comm]?.[mode];
+function dress(dark) {
+  look = dark ? LOOK.dark : LOOK.light;
+  document.documentElement.classList.toggle("dark", dark);
+  $("#theme").textContent = dark ? "Light mode" : "Dark mode";
 }
+dress(localStorage.getItem("theme") !== "light");
+$("#theme").onclick = () => { const dark = look === LOOK.light; localStorage.setItem("theme", dark ? "dark" : "light"); dress(dark); };
 
 function nameOf(i) {
   const n = state.n_faulty;
@@ -244,11 +255,8 @@ function onstate() {
   $("#count").hidden = state.failure !== "byzantine";
   for (const [key, items] of Object.entries(HELP))
     $("#d-" + key).innerHTML = Object.entries(items).map(([v, [name, text]]) => `<dt class="${String(state[key]) === v ? "on" : ""}">${name}</dt><dd>${text}</dd>`).join("");
-  panes.forEach((p, i) => {
+  panes.forEach(p => {
     p.c.width = p.c.width; p.q(".time").textContent = "0"; p.q(".verdict").textContent = "ticks"; p.el.classList.remove("lost");
-    const r = evidence(!i);
-    p.q(".pegs").innerHTML = r ? Array.from({ length: 100 }, (_, n) => `<i class="${n < r.gathered ? "y" : ""}"></i>`).join("") : "";
-    p.q(".pct").textContent = r ? `Gathers on ${Math.round(r.gathered)} of 100 random maps` : "";
   });
 }
 function onfail(m) { $("#now").textContent = m; }
@@ -269,7 +277,6 @@ function groups(v) {
   for (const [a, b] of v.now.links) { const x = find(a), y = find(b); top[Math.max(x, y)] = Math.min(x, y); }
   return top.map((_, a) => find(a));
 }
-const GROUP = ["124,58,168", "0,131,143", "176,84,24", "190,40,110", "70,90,190", "95,110,20"];
 
 function poly(g, pts, fill) {
   g.fillStyle = g.strokeStyle = fill; g.lineWidth = .7; g.beginPath();
@@ -294,16 +301,16 @@ function render(t) {
       poly(g, [at(x, y, z1), at(x + k, y, z1), at(x + k, y + k, z1), at(x, y + k, z1)], top);
     };
     g.clearRect(0, 0, w, h);
-    box(0, 0, n, -2.6, 0, [146, 126, 102], "#b9cf9c");
-    for (const [x, y, z] of v.setup.glow) poly(g, [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)], `rgba(24,112,60,${z * .55})`);
+    box(0, 0, n, -2.6, 0, look.soil, look.ground);
+    for (const [x, y, z] of v.setup.glow) poly(g, [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)], `rgba(${look.gas},${z * look.glow})`);
     p.ground = { cx, cy, s, tilt, n };
     // Robots often share a square; a fixed small offset each keeps all of them visible.
     const feet = v.pos.map(([x, y], a) => [x + .5 + Math.cos(a * 2.4) * .42, y + .5 + Math.sin(a * 2.4) * .42]);
     const local = state.comm === "B" || state.comm === "C", team = local ? groups(v) : null;
     const size = {}; if (team) for (const q of team) size[q] = (size[q] || 0) + 1;
     const hue = {}; // by the group's lowest robot, so a colour stays put while groups come and go
-    for (const q in size) if (size[q] > 1) { let k = +q; while (Object.values(hue).includes(k % GROUP.length) && k < +q + GROUP.length) k++; hue[q] = k % GROUP.length; }
-    const tone = a => state.comm === "C" ? size[team[a]] > 1 ? GROUP[hue[team[a]]] : "90,88,80" : state.failure === "byzantine" && v.bad.has(a) ? "211,52,43" : "47,111,208";
+    for (const q in size) if (size[q] > 1) { let k = +q; while (Object.values(hue).includes(k % look.group.length) && k < +q + look.group.length) k++; hue[q] = k % look.group.length; }
+    const tone = a => state.comm === "C" ? size[team[a]] > 1 ? look.group[hue[team[a]]] : look.alone : state.failure === "byzantine" && v.bad.has(a) ? look.bad : look.ring;
     if (local) {
       g.save(); g.beginPath(); for (const [x, y] of [[0, 0], [n, 0], [n, n], [0, n]]) g.lineTo(...at(x, y)); g.clip();
       const dead = a => state.failure === "silent" && v.bad.has(a);
@@ -319,19 +326,19 @@ function render(t) {
     }
     g.lineWidth = Math.max(1, s * (local ? .22 : .08));
     for (const [a, b] of v.now.links) {
-      g.strokeStyle = local ? `rgba(${v.bad.has(a) || v.bad.has(b) ? "211,52,43" : tone(a)},.9)` : v.bad.has(a) || v.bad.has(b) ? "rgba(211,52,43,.4)" : "rgba(43,42,39,.16)";
+      g.strokeStyle = local ? `rgba(${v.bad.has(a) || v.bad.has(b) ? look.bad : tone(a)},.9)` : v.bad.has(a) || v.bad.has(b) ? `rgba(${look.bad},.4)` : look.link;
       g.beginPath(); g.moveTo(...at(...feet[a], .1)); g.lineTo(...at(...feet[b], .1)); g.stroke();
     }
     if (v.decoy) {
-      g.strokeStyle = "#d3342b"; g.lineWidth = s * .32; g.beginPath();
+      g.strokeStyle = `rgb(${look.bad})`; g.lineWidth = s * .32; g.beginPath();
       for (let q = 0; q <= 40; q++) { const a = q / 20 * Math.PI; g.lineTo(...at(v.decoy[0] + .5 + Math.cos(a) * 2.8, v.decoy[1] + .5 + Math.sin(a) * 2.8)); }
       g.stroke();
     }
-    const things = v.setup.walls.map(([x, y]) => [depth(x + .5, y + .5), () => box(x, y, 1, 0, 1.1, [228, 217, 194], "#f8f3e7")]);
+    const things = v.setup.walls.map(([x, y]) => [depth(x + .5, y + .5), () => box(x, y, 1, 0, 1.1, look.wall, look.roof)]);
     feet.forEach(([x, y], a) => things.push([depth(x, y) + .2, () => {
       const [px, py] = at(x, y), bad = v.bad.has(a), r = s * .62, H = s * 2;
       g.fillStyle = "rgba(43,42,39,.25)"; g.beginPath(); g.ellipse(px, py, r * 1.3, r * .8, 0, 0, 7); g.fill();
-      g.fillStyle = bad ? "#d3342b" : v.fooled.has(a) ? "#f2a516" : "#2f6fd0"; g.strokeStyle = "rgba(43,42,39,.6)"; g.lineWidth = s * .09;
+      g.fillStyle = bad ? "#d3342b" : v.fooled.has(a) ? look.fooled : look.robot; g.strokeStyle = look.edge; g.lineWidth = s * .09;
       g.beginPath(); g.moveTo(px - r, py); g.lineTo(px - r * .5, py - H); g.lineTo(px + r * .5, py - H); g.lineTo(px + r, py); g.quadraticCurveTo(px, py + r * .8, px - r, py); g.fill(); g.stroke();
       g.beginPath(); if (bad) g.rect(px - r * .9, py - H - r * 1.2, r * 1.8, r * 1.8); else g.arc(px, py - H - r * .2, r * .95, 0, 7); g.fill(); g.stroke();
     }]));
@@ -339,20 +346,20 @@ function render(t) {
     const [gx, gy] = [v.setup.source[0] + .5, v.setup.source[1] + .5];
     for (let q = 0; q < 9; q++) {
       const u = (t * .16 + q / 9) % 1, [x, y] = at(gx, gy, 1 + u * 6);
-      g.fillStyle = `rgba(24,112,60,${.34 * (1 - u)})`; g.beginPath(); g.arc(x + Math.sin(q * 3 + t * .8) * s * u * 1.6, y, s * (.5 + u * 1.7), 0, 7); g.fill();
+      g.fillStyle = `rgba(${look.gas},${.34 * (1 - u)})`; g.beginPath(); g.arc(x + Math.sin(q * 3 + t * .8) * s * u * 1.6, y, s * (.5 + u * 1.7), 0, 7); g.fill();
     }
     const tag = (cell, text, col) => {
       const [x, y] = at(cell[0] + .5, cell[1] + .5, 6), f = Math.max(s * 1.9, 17 * w / p.c.clientWidth);
-      g.font = `${f}px "Gill Sans MT", "Trebuchet MS", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = f * .32; g.strokeStyle = "#f5f4f0";
+      g.font = `${f}px "Gill Sans MT", "Trebuchet MS", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = f * .32; g.strokeStyle = look.page;
       const half = g.measureText(text).width / 2 + 5, tx = Math.max(half, Math.min(w - half, x)), ty = Math.max(f * .7, y);
       g.strokeText(text, tx, ty); g.fillStyle = col; g.fillText(text, tx, ty);
     };
     if (placing && hover) {
-      const [x, y] = hover; poly(g, [at(x, y, .1), at(x + 1, y, .1), at(x + 1, y + 1, .1), at(x, y + 1, .1)], "#12572f");
-      tag(hover, "leak here?", "#12572f");
+      const [x, y] = hover; poly(g, [at(x, y, .1), at(x + 1, y, .1), at(x + 1, y + 1, .1), at(x, y + 1, .1)], look.real);
+      tag(hover, "leak here?", look.real);
     }
-    tag(v.setup.source, "real leak", "#12572f");
-    if (v.decoy) tag(v.decoy, "false leak", "#c02a22");
+    tag(v.setup.source, "real leak", look.real);
+    if (v.decoy) tag(v.decoy, "false leak", look.lie);
     p.q(".time").textContent = v.time;
     p.q(".verdict").textContent = v.done ? "ticks to gather" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
     p.el.classList.toggle("lost", v.never);

@@ -11,12 +11,11 @@ adjustable here, except that the visitor may move the leak; use ``swarm.sweep`` 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from itertools import chain, product
+from itertools import chain
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,7 +23,6 @@ from swarm.failures import MODES as FAILURE_MODES, FailureModel
 from swarm.simulation import COMM_MODES, Simulation
 
 PAGE = Path(__file__).with_name("web.html")
-EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data"
 SETTING = {"grid": 40, "agents": 12, "n_faulty": 3, "comm_radius": 8.0, "ticks": 600}
 MAX_BODY = 4096
 MAX_SEED = 999_999
@@ -42,7 +40,7 @@ def check_request(p) -> dict:
         raise ValueError(f"seed must be an integer in [0, {MAX_SEED}].")
     if type(verify) is not bool:
         raise ValueError("verify_claims must be true or false.")
-    # Only liars were measured in other numbers, so nothing else may be shown in them.
+    # The experiments vary the number of liars only.
     if type(n) is not int or n not in ((1, 2, 3) if failure == "byzantine" else (SETTING["n_faulty"],)):
         raise ValueError("n_faulty must be 3, or 1 to 3 for liars.")
     source = p.get("source")
@@ -128,27 +126,6 @@ def stream(p: dict):
     yield {"type": "end"}
 
 
-def load_evidence(root: Path = EVIDENCE) -> dict:
-    """Measured results per rule, communication mode and fault. Empty if the sweep has not been run.
-
-    Fewer than three liars are filed as ``byzantine1`` and ``byzantine2``.
-    """
-    table: dict = {}
-    parts = {"main": "", "liars_1": "1", "liars_2": "2"}
-    for (folder, suffix), rule in product(parts.items(), ("trust", "verify")):
-        path = root / folder / rule / "summary.csv"
-        if not path.exists():
-            continue
-        with path.open(newline="") as f:
-            for row in csv.DictReader(f):
-                table.setdefault(rule, {}).setdefault(row["comm_mode"], {})[row["failure_mode"] + suffix] = {
-                    "runs": int(row["runs"]),
-                    "gathered": float(row["converged_pct"]),
-                    "median": float(row["median_ticks"]) if row["median_ticks"] else None,
-                }
-    return table
-
-
 def is_local(host: str | None) -> bool:
     try:
         return urlsplit(f"//{host or ''}").hostname in ("127.0.0.1", "localhost")
@@ -157,8 +134,7 @@ def is_local(host: str | None) -> bool:
 
 
 def make_handler(seed: int):
-    page = (PAGE.read_text(encoding="utf-8").replace("__SEED__", str(seed))
-            .replace("__EVIDENCE__", json.dumps(load_evidence())).encode())
+    page = PAGE.read_text(encoding="utf-8").replace("__SEED__", str(seed)).encode()
 
     class Handler(BaseHTTPRequestHandler):
         # One small write per tick; with Nagle on, each waits for a delayed ACK.

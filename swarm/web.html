@@ -10,15 +10,18 @@
 body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; color: var(--ink); background: #f5f4f0;
   min-height: 100vh; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-button:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
+button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
 #panel { background: #fff; border-right: 1px solid var(--line); padding: 24px 20px; display: flex; flex-direction: column; gap: 22px; }
 #panel h1 { font-size: 30px; line-height: 1.05; font-weight: 400; }
 #panel h2 { font-size: 17px; font-weight: 400; color: var(--soft); margin-bottom: 6px; }
 #panel button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 5px; }
+#panel select { font: inherit; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: var(--ink); color: #fff; cursor: pointer; }
+#panel .faults select { background: var(--bad); }
+#panel select option { background: #fff; color: var(--ink); }
 #panel button:hover { background: #f0ede4; }
 #panel button[aria-pressed=true] { background: var(--ink); color: #fff; }
 #panel .faults button[aria-pressed=true] { background: var(--bad); }
-#panel .row { display: flex; gap: 6px; padding: 6px 0 4px 12px; align-items: center; color: var(--soft); }
+#panel .row { display: flex; gap: 6px; white-space: nowrap; padding: 10px 0 0; align-items: center; color: var(--soft); }
 #panel .row button { width: 40px; text-align: center; padding: 5px 0; border: 1px solid var(--line); color: var(--ink); }
 #panel .row button[aria-pressed=true] { color: #fff; }
 #panel .row[hidden] { display: none; }
@@ -48,7 +51,7 @@ dialog dt { font-size: 20px; margin-top: 9px; } dialog dd { margin: 0; color: va
 dialog dt.on { color: var(--bad); }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px; gap: 12px; } #panel h1 { font-size: 25px; } #panel h2 { font-size: 15px; margin-bottom: 2px; } #panel button { padding: 5px 10px; } #now { font-size: 21px; } section h2 { font-size: 23px; } .score { min-height: 96px; gap: 20px; } .score b { font-size: 54px; } .score > div:first-child { min-width: 130px; } .pegs { grid-template-columns: repeat(25, 7px); gap: 2px; } .pegs i { height: 7px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px; gap: 12px; } #panel h1 { font-size: 25px; } #panel h2 { font-size: 15px; margin-bottom: 2px; } #panel button { padding: 5px 10px; } #panel select { padding: 6px 8px; } #now { font-size: 21px; } section h2 { font-size: 23px; } .score { min-height: 96px; gap: 20px; } .score b { font-size: 54px; } .score > div:first-child { min-width: 130px; } .pegs { grid-template-columns: repeat(25, 7px); gap: 2px; } .pegs i { height: 7px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -56,18 +59,11 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 <div id="panel">
   <h1>What breaks a swarm?</h1>
   <button id="ask">? &nbsp;What do these mean</button>
-  <div class="faults" role="group" aria-labelledby="g1"><h2 id="g1">What goes wrong</h2>
-    <button data-set="failure:byzantine">Liars</button>
-    <div class="row" id="count">How many <button data-set="n_faulty:1">1</button><button data-set="n_faulty:2">2</button><button data-set="n_faulty:3">3</button></div>
-    <button data-set="failure:silent">Crash</button>
-    <button data-set="failure:biased">Bad sensors</button>
-    <button data-set="failure:lossy">Lost messages</button>
-    <button data-set="failure:stale">Late messages</button></div>
-  <div role="group" aria-labelledby="g2"><h2 id="g2">Who hears a robot</h2>
-    <button data-set="comm:A">Everyone</button>
-    <button data-set="comm:C">Nearby, passed on</button>
-    <button data-set="comm:B">Nearby only</button>
-    <button data-set="comm:none">Nobody</button></div>
+  <div class="faults"><h2><label for="failure">What goes wrong</label></h2>
+    <select id="failure"></select>
+    <div class="row" id="count" role="group" aria-label="How many liars">How many <button data-set="n_faulty:1">1</button><button data-set="n_faulty:2">2</button><button data-set="n_faulty:3">3</button></div></div>
+  <div><h2><label for="comm">Who hears a robot</label></h2>
+    <select id="comm"></select></div>
   <div role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
     <button data-set="verify_claims:false">Everything they hear</button>
     <button data-set="verify_claims:true">Their own check first</button></div>
@@ -106,11 +102,15 @@ let run = null, abort = null, before = 0;
 for (const b of $$("[data-set]")) {
   const [key, raw] = b.dataset.set.split(":");
   b.onclick = () => {
-    state[key] = key === "n_faulty" ? +raw : key === "verify_claims" ? raw === "true" : raw;
-    if (state.failure !== "byzantine") state.n_faulty = 3;
+    state[key] = key === "n_faulty" ? +raw : raw === "true";
     start();
   };
 }
+for (const key of ["failure", "comm"]) $("#" + key).onchange = e => {
+  state[key] = e.target.value;
+  if (state.failure !== "byzantine") state.n_faulty = 3;
+  start();
+};
 $("#replay").onclick = () => { if (run && !placing) run.clock = 0; };
 $("#next").onclick = () => { state.seed = Math.floor(Math.random() * 1000) + 101; state.source = null; placing = true; start(); };
 $("#move").onclick = () => { placing = !placing; hover = null; if (run) run.clock = 0; onstate(); };
@@ -196,12 +196,16 @@ const HELP = {
     lossy: ["Lost messages", "Each message has a 1 in 2 chance to vanish."],
     stale: ["Late messages", "Every message arrives 5 ticks late."] },
   comm: { A: ["Everyone", "All robots hear every message."],
-    C: ["Nearby, passed on", "Robots inside the ring hear it, unless a wall is between them, and repeat it. A shared colour marks robots that reach each other this way."],
-    B: ["Nearby only", "Robots inside the ring hear it, unless a wall is between them. Nobody repeats it. Lines show who heard whom."],
+    C: ["Nearby, passed on", "Robots inside the ring hear it, unless a wall is between them. They repeat it, so news travels far, robot to robot. A shared colour marks robots linked this way."],
+    B: ["Nearby only", "Same ring, but nobody repeats what they hear. News stops after one step. Lines show who heard whom."],
     none: ["Nobody", "Radio off. Each robot searches alone."] },
   verify_claims: { false: ["Everything they hear", "A robot follows the best claim it hears."],
     true: ["Their own check first", "A robot ignores claims about squares it has measured itself."] },
 };
+for (const key of ["failure", "comm"]) {
+  $("#" + key).innerHTML = Object.entries(HELP[key]).map(([v, [name]]) => `<option value="${v}">${name}</option>`).join("");
+  $("#" + key).value = state[key];
+}
 const NOW = {
   silent: () => "3 robots on the right have crashed.",
   biased: () => "3 robots on the right have bad sensors.",

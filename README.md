@@ -22,16 +22,18 @@ python start.py                             # opens http://127.0.0.1:8765/
 ```
 
 The healthy swarm runs on the left. The same swarm, on the same map, with the fault
-you picked runs on the right. The page has three choices:
+you picked runs on the right. Both wait until you click a map to place the leak, or press
+**Start**. The panel has three choices, and its **?** button explains each option:
 
 | Choice | Options |
 |---|---|
-| What goes wrong | 3 robots crash, 3 bad sensors, 3 liars, half the messages lost |
-| Who hears an agent | everyone, nearby with claims passed on, nearby only |
-| Do agents trust what they hear | always, or not about cells they checked themselves |
+| What goes wrong | 1 to 3 liars, 3 crashes, 3 bad sensors, lost messages, late messages |
+| Who hears a robot | everyone, nearby with claims passed on, nearby only, nobody |
+| What robots believe | everything they hear, or their own check first |
 
-**New map** draws another map. **Replay** shows the same run again. The bars under the
-maps show the measured result over 100 maps for the current choice. The page draws only
+In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
+and a shared colour marks robots that pass messages on to each other. Drag a map to turn it.
+The dots under the maps show the measured result over 100 random maps for the current choice. The page draws only
 what the real simulation streamed to it, at the setting the paper measures.
 
 ## The result
@@ -42,32 +44,46 @@ the median run never gathered.
 
 | | no messages | `A` everyone hears | `B` nearby, own readings | `C` nearby, passed on |
 |---|---|---|---|---|
-| healthy | 21 (-) | **98 (93)** | 56 (565) | 57 (556) |
-| 3 crash | 17 (-) | 98 (101) | 52 (598) | 55 (574) |
-| 3 bad sensors | 8 (-) | 98 (90) | 45 (-) | 46 (-) |
-| messages 5 ticks late | 21 (-) | 98 (97) | 56 (567) | 56 (555) |
-| half the messages lost | 21 (-) | 98 (94) | 56 (565) | 56 (551) |
-| **1 liar** | | **5 (-)** | **30 (-)** | **1 (-)** |
-| **3 liars** | 21 (-) | **4 (-)** | **5 (-)** | **0 (-)** |
-| 1 liar, agents check claims | | 100 (227) | 59 (457) | 57 (476) |
-| 3 liars, agents check claims | 21 (-) | 100 (234) | 60 (505) | 53 (520) |
+| healthy | 51 (578) | 100 (88) | 72 (334) | 73 (317) |
+| 3 crash | 26 (-) | 100 (110) | 50 (-) | 54 (503) |
+| 3 bad sensors | 51 (585) | 100 (99) | 71 (378) | 74 (325) |
+| messages 5 ticks late | 51 (578) | 100 (92) | 69 (337) | 69 (335) |
+| half the messages lost | 51 (578) | 100 (89) | 71 (356) | 70 (333) |
+| **1 liar** |  | 10 (-) | 43 (-) | 5 (-) |
+| **3 liars** | 51 (578) | 8 (-) | 5 (-) | 0 (-) |
+| 1 liar, agents check claims |  | 99 (211) | 68 (405) | 77 (373) |
+| 3 liars, agents check claims | 51 (578) | 99 (232) | 71 (401) | 76 (358) |
 
-- **Agents that stop working barely matter. Agents that lie destroy the swarm.** One liar
-  in twelve is enough, and a swarm that never talks then does better than one that does.
-- **Passing claims on is what spreads the lie.** With one liar, `B` keeps about half of its
-  success and `C` keeps almost none.
-- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on every
-  map again, but takes 105 ticks longer on the typical map (95% interval 73 to 149).
+- **With everyone connected, broken agents only slow the swarm down.** Crashes, bad sensors,
+  late and lost messages all leave `A` at 100%. Three crashes cost a median of 12 ticks.
+- **One liar in twelve destroys it.** `A` falls from 100% to 10%, far below the 51% of a swarm
+  that never talks.
+- **Crashes do hurt a poorly connected swarm.** With three crashes `B`, `C` and swarms that
+  never talk lose 19 to 25 points, because fewer agents are left to find the leak and fewer spares to gather at it.
+- **Passing claims on is what spreads the lie.** With one liar, `B` still gathers on 43% of
+  maps and `C` on 5%.
+- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on 99% of
+  maps again, but takes 136 ticks longer on the typical map (95% interval 92 to 171).
 
 That an unchecked lie attracts agents follows from the movement rule. What is measured
 here is the size of the damage, how few liars it takes, and the price of recovering. The
 check works because the liars keep to one false place; a liar that keeps moving the lie is
 not tested.
 
+**A faulty swarm can still win on a single map.** Search is partly luck. In `A` it is rare:
+bad sensors and late messages each win on 1 map of 100, by 2 ticks. On 8 maps the route to the
+lie happens to pass the leak, so the swarm finds it early. Read the 100-map numbers, not one map.
+
+**A sensor that reads too high is not a fault for this swarm.** At +30 an agent reports the
+source from a few cells away and calls the others sooner: the median in `A` drops from 88 to
+81 ticks. The bad sensor above therefore reads 30 too low. The +30 runs are in
+`paper/data/sensor_high/`.
+
 To reproduce every number (raw rows are in [`paper/data/`](paper/data/)):
 
 ```bash
 bash paper/run_experiments.sh 100 4         # maps, worker processes
+                                            # or push a tag exp-<name> to run it on GitHub Actions
 python paper/stats.py paper/data            # paired changes with 95% intervals
 ```
 
@@ -136,7 +152,7 @@ can be attributed to a stage.
 | Fault | Stage | Effect |
 |---|---|---|
 | `silent` | all | faulty agents crash at onset |
-| `biased` | sense | faulty agents read every cell +30 |
+| `biased` | sense | faulty agents read every cell 30 too low |
 | `byzantine` | communicate | faulty agents claim to stand on the source, at one false cell at least half the map's longest walk from it; they relay nothing else |
 | `stale` | communicate | every message arrives 5 ticks late |
 | `lossy` | communicate | every message is dropped with probability 0.5 |
@@ -145,8 +161,9 @@ Count, severity and onset are adjustable on the command line.
 
 ### Metrics
 
-- **converged**: 80% of *active* agents within `arrival_radius` of the source. A
-  crashed agent cannot arrive, so it is not counted against the swarm.
+- **converged**: two thirds of the swarm, 8 of 12 agents, within `arrival_radius` of the
+  source. The number is the same in every condition. A share of the agents still running
+  would ask less of a swarm that lost some.
 - **median ticks**: median time to gather over *all* runs. Runs that never gather count
   as longer than the cap, so the median is blank when at least half of them fail.
 - `n_arrived`, `belief_error` (distance from the swarm's strongest claim to the
@@ -159,8 +176,9 @@ and each transmission costs the sender `--message-cost` per listener in range,
 even when the message is lost.
 
 **Conditions are compared paired by seed.** A seed fixes the walls, the source,
-the start cells, which agents are faulty, and a separate noise and movement stream
-for each agent, so a fault in one agent cannot change what another one senses.
+the start cells, which agents are faulty, and separate random draws for each agent and
+each tick. So a fault cannot change what another agent senses, and one late message does
+not reshuffle the rest of the search.
 Comparing across seeds measures the map, not the condition.
 
 ## Layout
@@ -174,7 +192,7 @@ swarm/
   simulation.py   the tick, the four topologies, the metrics
   sweep.py        headless experiment runner -> CSV
   web.py          live view server: runs the simulation, streams each tick
-  web.html        live view page: two maps, three choices, measured bars
+  web.html        live view page: two 3D maps, control panel, measured result
   visualize.py    older matplotlib viewer and GIF export (--save)
 start.py          launches the live view under the project venv
 tests/            pytest suite

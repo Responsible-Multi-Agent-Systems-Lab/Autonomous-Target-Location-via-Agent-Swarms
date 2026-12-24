@@ -31,13 +31,15 @@ MAX_SEED = 999_999
 def check_request(p) -> dict:
     if not isinstance(p, dict):
         raise ValueError("Expected a JSON object.")
-    comm, failure, seed, n = (p.get(k) for k in ("comm", "failure", "seed", "n_faulty"))
+    comm, failure, seed, n, check = (p.get(k) for k in ("comm", "failure", "seed", "n_faulty", "check"))
     if comm not in COMM_MODES:
         raise ValueError(f"comm must be one of {COMM_MODES}.")
     if failure not in FAILURE_MODES:
         raise ValueError(f"failure must be one of {FAILURE_MODES}.")
     if type(seed) is not int or not 0 <= seed <= MAX_SEED:
         raise ValueError(f"seed must be an integer in [0, {MAX_SEED}].")
+    if type(check) is not bool:
+        raise ValueError("check must be true or false.")
     # The experiments vary the number of liars only.
     if type(n) is not int or n not in ((1, 2, 3) if failure == "byzantine" else (SETTING["n_faulty"],)):
         raise ValueError("n_faulty must be 3, or 1 to 3 for liars.")
@@ -47,7 +49,7 @@ def check_request(p) -> dict:
                 and all(type(v) is int and 0 <= v < SETTING["grid"] for v in source)):
             raise ValueError("source must be a cell of the grid.")
         source = tuple(source)
-    return {"comm": comm, "failure": failure, "seed": seed, "n_faulty": n, "source": source}
+    return {"comm": comm, "failure": failure, "seed": seed, "n_faulty": n, "check": check, "source": source}
 
 
 def build_pair(p: dict) -> list[Simulation]:
@@ -59,6 +61,7 @@ def build_pair(p: dict) -> list[Simulation]:
             num_agents=SETTING["agents"],
             comm_radius=SETTING["comm_radius"],
             communication_mode=p["comm"],
+            verify_claims=p["check"],
             failure=FailureModel(mode=mode, n_faulty=p["n_faulty"], seed=p["seed"]),
             seed=p["seed"],
             source=p.get("source"),
@@ -80,6 +83,16 @@ def fooled(sim: Simulation) -> list[int]:
     ]
 
 
+def working(sim: Simulation) -> list:
+    return [a for a in sim.agents if a.agent_id not in sim.failure.faulty_ids]
+
+
+def trapped(sim: Simulation) -> bool:
+    """Whether every working agent stands at the false leak."""
+    distance = sim.grid.bfs_distances(sim.failure.decoy)
+    return all(distance[a.position] <= sim.arrival_radius for a in working(sim))
+
+
 def frame(sim: Simulation) -> dict:
     return {
         "pos": [a.position for a in sim.agents],
@@ -88,6 +101,8 @@ def frame(sim: Simulation) -> dict:
         "arrived": sim.log[-1].n_arrived if sim.log else 0,
         "active": sum(a.active for a in sim.agents),
         "done": sim.convergence_tick,
+        "trapped": None,
+        "checked": sum(sim.failure.decoy in a.visited_cells for a in working(sim)),
     }
 
 
@@ -109,14 +124,21 @@ def stream(p: dict):
         "radius": SETTING["comm_radius"],
         "frames": [frame(s) for s in sims],
     }
+    # Agents that trust every message never left the false leak again in 192 measured runs, so
+    # such a run ends there. Agents that check for themselves do leave, so theirs goes on.
+    can_trap = p["failure"] == "byzantine" and not p["check"]
+    is_trapped = False
     for tick in range(1, SETTING["ticks"] + 1):
         frames = []
         for sim in sims:
-            if sim.convergence_tick is not None:
+            if sim.convergence_tick is not None or (sim is faulty and is_trapped):
                 frames.append(None)
                 continue
             sim.run_tick()
             frames.append(frame(sim))
+            if sim is faulty and can_trap and sim.convergence_tick is None and trapped(sim):
+                is_trapped = True
+                frames[-1]["trapped"] = tick
         if not any(frames):
             break
         yield {"type": "tick", "tick": tick, "frames": frames}

@@ -65,6 +65,9 @@ canvas:active { cursor: grabbing; }
 .placing canvas, .placing .top .flat { cursor: crosshair; }
 .score b { font-weight: 400; font-size: 76px; line-height: .95; display: block; font-variant-numeric: tabular-nums; }
 .lost b, .lost .verdict { color: var(--alert); }
+#check { margin-top: 12px; padding: 9px 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); text-align: left; }
+#check:hover { background: var(--hover); }
+#check[hidden] { display: none; }
 dialog { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
 dialog::backdrop { background: rgba(43, 42, 39, .45); }
 dialog h2 { font: 400 32px/1.2 var(--head); margin-bottom: 4px; }
@@ -99,7 +102,7 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 <main>
   <p id="now" aria-live="polite"></p>
   <section><h2>Healthy swarm</h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
-  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
+  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span><button id="check" data-tip="Same map again, but a robot ignores claims about squares it has measured itself." hidden></button></div></div><canvas></canvas></section>
 </main>
 <div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
@@ -114,11 +117,11 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Robot that believes the lie</p>
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--bad)"/><path d="M5 1h14v14H5z" style="fill:var(--bad)"/></svg>Broken or lying robot</p>
       <p><svg viewBox="0 0 24 32"><circle cx="12" cy="18" r="10" style="fill:var(--leak)" opacity=".5"/><circle cx="12" cy="24" r="6" style="fill:var(--leak)"/></svg>Gas, at the real leak</p>
-      <p>Gathered: 8 robots are at the leak. One tick is one step. Drag the lower map to turn it.</p></div>
+      <p>Gathered: 8 robots are at the leak. Fooled: every working robot is at the false leak. One tick is one step. Drag the lower map to turn it.</p></div>
   </div>
 </dialog>
 <script>
-const state = { failure: "byzantine", comm: "A", n_faulty: 3, seed: __SEED__, source: null };
+const state = { failure: "byzantine", comm: "A", n_faulty: 3, seed: __SEED__, source: null, check: false };
 // Until the visitor places the leak or presses Start, the swarms wait at their start.
 let placing = true, hover = null;
 const LOOK = {
@@ -134,14 +137,16 @@ const RATE = 14, FAST = 4, CALM = matchMedia("(prefers-reduced-motion: reduce)")
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 let run = null, abort = null, before = 0;
 
-for (const b of $$("[data-n]")) b.onclick = () => { state.n_faulty = +b.dataset.n; start(); };
+for (const b of $$("[data-n]")) b.onclick = () => { state.n_faulty = +b.dataset.n; state.check = false; start(); };
 for (const key of ["failure", "comm"]) $("#" + key).onchange = e => {
   state[key] = e.target.value;
+  state.check = false;
   if (state.failure !== "byzantine") state.n_faulty = 3;
   start();
 };
 $("#replay").onclick = () => { if (run && !placing) run.clock = 0; };
-$("#next").onclick = () => { state.seed = Math.floor(Math.random() * 1000) + 101; state.source = null; placing = true; start(); };
+$("#next").onclick = () => { state.seed = Math.floor(Math.random() * 1000) + 101; state.source = null; state.check = false; placing = true; start(); };
+$("#check").onclick = () => { state.check = !state.check; start(); };
 $("#move").onclick = () => { placing = !placing; hover = null; if (run) run.clock = 0; onstate(); };
 
 function dress(dark) {
@@ -194,7 +199,7 @@ function view(i) {
   const { setup, ticks, clock } = run, last = ticks.length - 1, k = Math.min(Math.floor(clock), last), f = clock - k;
   const now = ticks[k][i], next = ticks[Math.min(k + 1, last)][i], cap = setup.max_ticks;
   return {
-    k, setup, now, done: now.done != null, never: now.done == null && k >= cap, time: Math.min(k, now.done ?? cap),
+    k, setup, now, done: now.done != null, trapped: now.trapped != null, never: now.done == null && now.trapped == null && k >= cap, time: Math.min(k, now.done ?? now.trapped ?? cap),
     pos: now.pos.map((p, a) => [p[0] + (next.pos[a][0] - p[0]) * f, p[1] + (next.pos[a][1] - p[1]) * f]),
     bad: new Set(i ? setup.faulty : []), fooled: new Set(now.fooled), decoy: i ? setup.decoy : null,
   };
@@ -211,7 +216,7 @@ function loop(t) {
   if (run && !document.hidden) {
     const last = run.ticks.length - 1, shown = run.ticks[Math.min(Math.floor(run.clock), last)];
     // Once one swarm has gathered there is nothing left to compare, so the other is sped up.
-    run.fast = shown.some(f => f.done != null) && run.clock < last;
+    run.fast = shown.some(f => f.done != null || f.trapped != null && run.clock > f.trapped + 60) && run.clock < last;
     run.clock = Math.min(last, run.clock + (placing ? 0 : dt) * RATE * (run.fast ? FAST : 1));
     render(t / 1000);
   }
@@ -270,7 +275,7 @@ for (const p of panes.flatMap(q => q.views)) {
   p.c.onpointerup = e => {
     const cell = placing && !p.turned && cellAt(p, e);
     p.x = null; p.turned = false;
-    if (cell) { state.source = cell; placing = false; hover = null; start(); }
+    if (cell) { state.source = cell; state.check = false; placing = false; hover = null; start(); }
   };
   p.c.onpointercancel = () => { p.x = null; p.turned = false; };
   p.c.onpointerleave = () => { hover = null; };
@@ -284,7 +289,9 @@ function onstate() {
   $("#move").textContent = placing ? "Start" : "Move the leak"; $("#move").classList.toggle("start", placing);
   $("#move").dataset.tip = placing ? "Starts both swarms with the leak where it is now." : "Stops the run, so you can click a map to place the leak.";
   for (const key of ["failure", "comm"]) $("#" + key).dataset.tip = HELP[key][state[key]][1];
-  $("#now").textContent = placing ? "Click a map to place the gas leak, or press Start." : `${NOW[state.failure]()} ${HEARD[state.comm]}`;
+  $("#now").textContent = placing ? "Click a map to place the gas leak, or press Start." : `${NOW[state.failure]()} ${state.check ? "Now every robot trusts its own check first." : HEARD[state.comm]}`;
+  $("#check").hidden = !state.check;
+  $("#check").textContent = state.check ? "Trust every message again" : "What if they check for themselves?";
   $("#faulty").textContent = nameOf(1);
   $("#count").hidden = state.failure !== "byzantine";
   for (const [key, items] of Object.entries(HELP))
@@ -323,8 +330,9 @@ function render(t) {
     const v = view(i);
     for (const one of p.views) draw(one, v, t);
     p.q(".time").textContent = v.time;
-    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
-    p.el.classList.toggle("lost", v.never);
+    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? "ticks. Fooled: gathered at the false leak" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
+    p.el.classList.toggle("lost", v.never || v.trapped);
+    if (i) $("#check").hidden = placing || state.failure !== "byzantine" || state.comm === "none" || !(state.check || v.trapped || v.never);
   });
 }
 
@@ -405,7 +413,7 @@ function draw(p, v, t) {
       tag(hover, "leak here?", look.real);
     }
     tag(v.setup.source, "real leak", look.real);
-    if (v.decoy) tag(v.decoy, "false leak", look.lie);
+    if (v.decoy) tag(v.decoy, state.check && v.now.checked ? `${v.now.checked} checked: nothing here` : "false leak", look.lie);
 }
 </script>
 </body>

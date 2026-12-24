@@ -7,7 +7,7 @@ import pytest
 from swarm.sweep import main as sweep
 from swarm.web import SETTING, Server, make_handler, stream
 
-REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "n_faulty": 3}
+REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "n_faulty": 3, "check": False}
 
 
 def run(**overrides):
@@ -26,8 +26,17 @@ def test_both_swarms_start_from_the_same_problem():
 def test_the_healthy_swarm_gathers_while_the_lied_to_swarm_is_fooled():
     _, ticks = run()
     assert any(t["frames"][0] and t["frames"][0]["done"] for t in ticks)
-    assert max(len(t["frames"][1]["fooled"]) for t in ticks) == SETTING["agents"] - SETTING["n_faulty"]
-    assert ticks[-1]["tick"] == SETTING["ticks"] and ticks[-1]["frames"][1]["done"] is None
+    assert max(len(t["frames"][1]["fooled"]) for t in ticks if t["frames"][1]) == SETTING["agents"] - SETTING["n_faulty"]
+    last = [t["frames"][1] for t in ticks if t["frames"][1]][-1]
+    assert last["trapped"] is not None and last["done"] is None
+
+
+def test_a_swarm_that_checks_the_false_leak_leaves_it_and_gathers():
+    _, ticks = run(check=True)
+    faulty = [t["frames"][1] for t in ticks if t["frames"][1]]
+    assert max(f["checked"] for f in faulty) > 0
+    assert all(f["trapped"] is None for f in faulty)
+    assert faulty[-1]["done"] is not None
 
 
 def test_the_page_and_the_sweep_agree(tmp_path):
@@ -70,7 +79,7 @@ def test_the_server_streams_one_json_line_per_tick(server):
     "nonsense", "[]", "NaN", json.dumps({**REQUEST, "seed": -1}), json.dumps({**REQUEST, "seed": True}),
     json.dumps({**REQUEST, "comm": "Z"}), json.dumps({**REQUEST, "failure": ["none"]}),
     json.dumps({**REQUEST, "n_faulty": 4}),
-    json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "failure": "silent", "n_faulty": 1}),
+    json.dumps({**REQUEST, "check": 1}), json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "failure": "silent", "n_faulty": 1}),
     json.dumps({**REQUEST, "source": [40, 0]}), json.dumps({**REQUEST, "source": [True, 1]}), json.dumps({**REQUEST, "source": 5}), '{"comm": "A", "failure": "none", "seed": NaN}', "[" * 4000,
 ])
 def test_malformed_requests_are_rejected(server, bad):

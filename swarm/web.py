@@ -161,14 +161,17 @@ def make_handler(seed: int):
             self.wfile.write(page)
 
         def do_POST(self):
-            if not self.allowed():
-                return
             try:
                 length = int(self.headers["Content-Length"])
                 if not 0 < length <= MAX_BODY:
                     raise ValueError("Content-Length out of range.")
                 self.connection.settimeout(10)
-                messages = stream(check_request(json.loads(self.rfile.read(length))))
+                # Read before any refusal: closing with unread data makes Windows reset the
+                # connection, and the visitor gets an error instead of the answer.
+                body = self.rfile.read(length)
+                if not self.allowed():
+                    return
+                messages = stream(check_request(json.loads(body)))
                 # Building the swarms is what finds out that the chosen leak is inside a wall.
                 setup = next(messages)
                 self.connection.settimeout(None)

@@ -5,9 +5,9 @@ import threading
 import pytest
 
 from swarm.sweep import main as sweep
-from swarm.web import SETTING, Server, make_handler, stream
+from swarm.web import SETTING, Server, build_pair, make_handler, stream
 
-REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "n_faulty": 3, "check": False}
+REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "n_agents": 12, "n_faulty": 3, "check": False}
 
 
 def run(**overrides):
@@ -78,8 +78,8 @@ def test_the_server_streams_one_json_line_per_tick(server):
 @pytest.mark.parametrize("bad", [
     "nonsense", "[]", "NaN", json.dumps({**REQUEST, "seed": -1}), json.dumps({**REQUEST, "seed": True}),
     json.dumps({**REQUEST, "comm": "Z"}), json.dumps({**REQUEST, "failure": ["none"]}),
-    json.dumps({**REQUEST, "n_faulty": 4}),
-    json.dumps({**REQUEST, "check": 1}), json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "failure": "silent", "n_faulty": 1}),
+    json.dumps({**REQUEST, "n_faulty": 12}), json.dumps({**REQUEST, "n_faulty": 0}),
+    json.dumps({**REQUEST, "check": 1}), json.dumps({**REQUEST, "n_faulty": True}), json.dumps({**REQUEST, "n_agents": 31}), json.dumps({**REQUEST, "n_agents": 2, "n_faulty": 1}), json.dumps({**REQUEST, "n_agents": 12.0}),
     json.dumps({**REQUEST, "source": [40, 0]}), json.dumps({**REQUEST, "source": [True, 1]}), json.dumps({**REQUEST, "source": 5}), '{"comm": "A", "failure": "none", "seed": NaN}', "[" * 4000,
 ])
 def test_malformed_requests_are_rejected(server, bad):
@@ -108,6 +108,12 @@ def test_the_visitor_can_place_the_leak_but_not_inside_a_wall(server):
 def test_one_liar_is_shown_as_one_liar():
     setup, _ = run(n_faulty=1)
     assert len(setup["faulty"]) == 1
+
+
+@pytest.mark.parametrize("agents, crashed, need", [(12, 3, 8), (12, 4, 8), (12, 9, 3), (3, 2, 1), (30, 1, 20)])
+def test_both_swarms_need_the_same_number_and_a_crashed_swarm_can_reach_it(agents, crashed, need):
+    for sim in build_pair({**REQUEST, "failure": "silent", "n_agents": agents, "n_faulty": crashed, "source": None}):
+        assert round(sim.convergence_fraction * len(sim.agents)) == need <= agents - crashed
 
 
 def test_a_second_demo_on_the_same_port_fails_instead_of_hiding(server):

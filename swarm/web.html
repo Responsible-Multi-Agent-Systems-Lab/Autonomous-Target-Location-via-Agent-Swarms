@@ -13,7 +13,7 @@
 body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; color: var(--ink); background: var(--page);
   min-height: 100vh; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
+button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
 #panel { background: var(--card); border-right: 1px solid var(--line); padding: 20px 24px 24px; display: flex; flex-direction: column; }
 .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
 #ask { width: 34px; height: 34px; border: 1px solid var(--edge); border-radius: 50%; font: 700 18px/1 var(--head); }
@@ -39,14 +39,15 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
   #panel select option:hover, #panel select option:focus-visible { background: var(--hover); }
   #panel select option:checked { font-weight: 700; }
 }
-#count { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; white-space: nowrap; }
-#count[hidden] { display: none; }
-#count div { display: flex; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; }
-#count button { width: 42px; padding: 6px 0; }
-#count button + button { border-left: 1px solid var(--edge); }
-#count button:hover { background: var(--hover); }
-#count button[aria-pressed=true] { background: var(--bad); color: #fff; }
-#count button:focus-visible { outline-offset: -3px; }
+.slide + .slide { margin-top: 16px; }
+.slide[hidden] { display: none; }
+.slide label { display: flex; justify-content: space-between; }
+.slide output { font-variant-numeric: tabular-nums; font-weight: 700; }
+.slide input { display: block; width: 100%; height: 22px; margin: 4px 0 0; appearance: none; background: none; cursor: pointer; --fill: var(--ink); accent-color: var(--fill); }
+#faulty-row input { --fill: var(--bad); }
+.slide input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill) var(--at), var(--edge) var(--at)); }
+.slide input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--fill); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--fill); }
+.slide input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--edge); }
 .go { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; border-top: 1px solid var(--line); padding-top: 28px; }
 .go button { padding: 10px 6px; border: 1px solid var(--edge); border-radius: 6px; }
 .go button:hover { background: var(--hover); }
@@ -78,7 +79,7 @@ dialog dt.on { color: var(--alert); }
 dialog .key { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; } dialog .key h3, dialog .key p:last-child { grid-column: 1 / -1; }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 24px; } #panel h1 { font-size: 27px; margin-bottom: 24px; } .group { padding: 18px 0 22px; } .group h2 { font-size: 18px; margin-bottom: 10px; } .go { gap: 10px; padding-top: 22px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score b { font-size: 54px; } canvas { height: calc((100vh - 150px) * .56); } .top { gap: 14px; } .top .flat { height: calc((100vh - 150px) * .44); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 24px; } #panel h1 { font-size: 27px; margin-bottom: 24px; } .group { padding: 18px 0 22px; } .group h2 { font-size: 18px; margin-bottom: 10px; } .go { gap: 10px; padding-top: 22px; } #panel select { padding: 7px 10px; } .slide + .slide { margin-top: 10px; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score b { font-size: 54px; } canvas { height: calc((100vh - 150px) * .56); } .top { gap: 14px; } .top .flat { height: calc((100vh - 150px) * .44); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -94,7 +95,10 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   <h1>What breaks a swarm?</h1>
   <div class="group"><h2><label for="failure">What goes wrong</label></h2>
     <select id="failure"></select>
-    <div id="count" role="group" aria-label="How many liars">How many <div><button data-n="1" data-tip="1 robot lies.">1</button><button data-n="2" data-tip="2 robots tell the same lie.">2</button><button data-n="3" data-tip="3 robots tell the same lie.">3</button></div></div></div>
+  </div>
+  <div class="group" role="group" aria-labelledby="g2"><h2 id="g2">How many robots</h2>
+    <div class="slide" data-tip="How many robots each swarm has."><label for="n_agents">In total <output></output></label><input id="n_agents" type="range" min="3" max="30"></div>
+    <div class="slide" id="faulty-row"><label for="n_faulty"><span></span> <output></output></label><input id="n_faulty" type="range" min="1"></div></div>
   <div class="group"><h2><label for="comm">Who hears a robot</label></h2>
     <select id="comm"></select></div>
   <div class="go"><button id="move"></button><button id="replay" data-tip="Plays the same run again from the start.">Replay</button><button id="next" data-tip="New walls, new robot places and a new leak.">Random map</button></div>
@@ -107,7 +111,7 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 <div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
   <button id="shut">Close</button>
-  <h2 id="ht">Twelve robots look for a gas leak</h2>
+  <h2 id="ht">Robots look for a gas leak</h2>
   <p>Each robot senses only the squares beside it, and tells others what it found. Both swarms start the same, on the same map. Only the right one has a problem.</p>
   <div class="cols">
     <div><h3>What goes wrong</h3><dl id="d-failure"></dl></div>
@@ -117,11 +121,11 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Robot that believes the lie</p>
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--bad)"/><path d="M5 1h14v14H5z" style="fill:var(--bad)"/></svg>Broken or lying robot</p>
       <p><svg viewBox="0 0 24 32"><circle cx="12" cy="18" r="10" style="fill:var(--leak)" opacity=".5"/><circle cx="12" cy="24" r="6" style="fill:var(--leak)"/></svg>Gas, at the real leak</p>
-      <p>Gathered: 8 robots are at the leak. Fooled: every working robot is at the false leak. One tick is one step. Drag the lower map to turn it.</p></div>
+      <p>Gathered: enough robots are at the leak. Both swarms need the same number, usually two thirds. Fooled: every working robot is at the false leak. One tick is one step. Drag the lower map to turn it.</p></div>
   </div>
 </dialog>
 <script>
-const state = { failure: "byzantine", comm: "A", n_faulty: 3, seed: __SEED__, source: null, check: false };
+const state = { failure: "byzantine", comm: "A", n_agents: 12, n_faulty: 3, seed: __SEED__, source: null, check: false };
 // Until the visitor places the leak or presses Start, the swarms wait at their start.
 let placing = true, hover = null;
 const LOOK = {
@@ -137,11 +141,13 @@ const RATE = 14, FAST = 4, CALM = matchMedia("(prefers-reduced-motion: reduce)")
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 let run = null, abort = null, before = 0;
 
-for (const b of $$("[data-n]")) b.onclick = () => { state.n_faulty = +b.dataset.n; state.check = false; start(); };
+for (const key of ["n_agents", "n_faulty"]) {
+  $("#" + key).oninput = e => { state[key] = +e.target.value; state.n_faulty = Math.min(state.n_faulty, state.n_agents - 1); slides(); };
+  $("#" + key).onchange = () => { state.check = false; start(); };
+}
 for (const key of ["failure", "comm"]) $("#" + key).onchange = e => {
   state[key] = e.target.value;
   state.check = false;
-  if (state.failure !== "byzantine") state.n_faulty = 3;
   start();
 };
 $("#replay").onclick = () => { if (run && !placing) run.clock = 0; };
@@ -157,15 +163,28 @@ function dress(dark) {
 dress(localStorage.getItem("theme") !== "light");
 $("#theme").onclick = () => { const dark = look === LOOK.light; localStorage.setItem("theme", dark ? "dark" : "light"); dress(dark); };
 
+const FAULTY = { byzantine: "Liars", silent: "Crashed", biased: "With bad sensors" };
+function slides() {
+  $("#faulty-row").hidden = !FAULTY[state.failure];
+  $("#faulty-row span").textContent = FAULTY[state.failure] || "";
+  $("#faulty-row").dataset.tip = `How many of the ${state.n_agents} robots fail. At least one always works.`;
+  $("#n_faulty").max = state.n_agents - 1;
+  for (const key of ["n_agents", "n_faulty"]) {
+    const el = $("#" + key), row = el.parentElement, low = +el.min, high = +el.max;
+    el.value = state[key];
+    row.querySelector("output").textContent = state[key];
+    el.style.setProperty("--at", (high > low ? (state[key] - low) / (high - low) * 100 : 100) + "%");
+  }
+}
+
+const some = (one, many) => `${state.n_faulty} ${state.n_faulty > 1 ? many : one}`;
 function nameOf(i) {
-  const n = state.n_faulty;
-  return !i ? "Healthy swarm" : { silent: "3 robots crashed", biased: "3 bad sensors", byzantine: n === 1 ? "1 liar" : n + " liars", lossy: "Half the messages lost", stale: "Messages arrive late" }[state.failure];
+  return !i ? "Healthy swarm" : { silent: some("robot crashed", "robots crashed"), biased: some("bad sensor", "bad sensors"), byzantine: some("liar", "liars"), lossy: "Half the messages lost", stale: "Messages arrive late" }[state.failure];
 }
 
 async function start() {
   abort?.abort();
   abort = new AbortController();
-  for (const b of $$("[data-n]")) b.setAttribute("aria-pressed", +b.dataset.n === state.n_faulty);
   // The old run must not play on under the new fault's title.
   run = null;
   onstate();
@@ -225,8 +244,8 @@ function loop(t) {
 addEventListener("DOMContentLoaded", () => { start(); requestAnimationFrame(loop); });
 const HELP = {
   failure: { byzantine: ["Liars", "Some robots say the leak is at a false place. They all name the same one."],
-    silent: ["Crash", "3 robots stop. They no longer move or talk."],
-    biased: ["Bad sensors", "3 robots read 30 points too low. The leak itself reads 100."],
+    silent: ["Crash", "Some robots stop. They no longer move or talk."],
+    biased: ["Bad sensors", "Some robots read 30 points too low. The leak itself reads 100."],
     lossy: ["Lost messages", "Each message has a 1 in 2 chance to vanish."],
     stale: ["Late messages", "Every message arrives 5 ticks late."] },
   comm: { A: ["Everyone", "All robots hear every message."],
@@ -255,9 +274,9 @@ for (const type of ["pointerover", "focusin"]) document.addEventListener(type, h
 for (const type of ["pointerdown", "focusout"]) document.addEventListener(type, () => { if (tip.matches(":popover-open")) tip.hidePopover(); });
 document.documentElement.addEventListener("pointerleave", hint);
 const NOW = {
-  silent: () => "3 robots on the right have crashed.",
-  biased: () => "3 robots on the right have bad sensors.",
-  byzantine: () => `${state.n_faulty} ${state.n_faulty > 1 ? "robots" : "robot"} on the right ${state.n_faulty > 1 ? "are" : "is"} lying about where the leak is.`,
+  silent: () => some("robot on the right has crashed.", "robots on the right have crashed."),
+  biased: () => some("robot on the right has a bad sensor.", "robots on the right have bad sensors."),
+  byzantine: () => some("robot on the right is lying about where the leak is.", "robots on the right are lying about where the leak is."),
   lossy: () => "On the right, half of all messages vanish.",
   stale: () => "On the right, every message arrives late.",
 };
@@ -293,7 +312,7 @@ function onstate() {
   $("#check").hidden = !state.check;
   $("#check").textContent = state.check ? "Stop double-checking" : "Let robots double-check";
   $("#faulty").textContent = nameOf(1);
-  $("#count").hidden = state.failure !== "byzantine";
+  slides();
   for (const [key, items] of Object.entries(HELP))
     $("#d-" + key).innerHTML = Object.entries(items).map(([v, [name, text]]) => `<dt class="${String(state[key]) === v ? "on" : ""}">${name}</dt><dd>${text}</dd>`).join("");
   panes.forEach(p => {
@@ -330,7 +349,7 @@ function render(t) {
     const v = view(i);
     for (const one of p.views) draw(one, v, t);
     p.q(".time").textContent = v.time;
-    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? `ticks, fooled by the ${state.n_faulty > 1 ? "liars" : "liar"}` : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
+    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? `ticks, fooled by the ${state.n_faulty > 1 ? "liars" : "liar"}` : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} of ${v.setup.needed} at the leak` + (run.fast ? " (×4)" : "");
     p.el.classList.toggle("lost", v.never || v.trapped);
     if (i) $("#check").hidden = placing || state.failure !== "byzantine" || state.comm === "none" || !(state.check || v.trapped || v.never);
   });

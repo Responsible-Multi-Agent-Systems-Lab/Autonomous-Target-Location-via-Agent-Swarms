@@ -1,10 +1,11 @@
-"""Browser live view of a swarm search, driven by the real simulation loop.
+"""Browser demo: a healthy swarm beside the same swarm with a fault, on the same map.
 
 The server runs ``Simulation.run_tick`` and streams every tick to the page as one
 JSON line. The page only draws what arrived, so the picture stays evidence about
-the thing under study; smoothing between ticks is presentation only.
+the thing under study. The setting is the one the paper measures and is not
+adjustable here; use ``swarm.sweep`` for anything else.
 
-    python -m swarm.web --comm C --failure byzantine --n-faulty 2 --seed 3
+    python -m swarm.web --seed 3
 """
 
 from __future__ import annotations
@@ -12,197 +13,132 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
-import random
 import sys
 import webbrowser
-from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import chain
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from swarm.agent import SEARCH_MODES
 from swarm.failures import MODES as FAILURE_MODES, FailureModel
-from swarm.simulation import COMM_MODES, Simulation, station_start_positions
+from swarm.simulation import COMM_MODES, Simulation
 
 PAGE = Path(__file__).with_name("web.html")
-EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data" / "sweep_40x40_12a" / "summary.csv"
-COMPARE_OPTIONS = ("off", *COMM_MODES, "all")
+EVIDENCE = Path(__file__).resolve().parents[1] / "paper" / "data" / "main"
+SETTING = {"grid": 40, "agents": 12, "n_faulty": 3, "comm_radius": 8.0, "ticks": 600}
+MAX_BODY = 4096
+MAX_SEED = 999_999
 
 
-def cluster_start_cells(grid, centre, n: int) -> list:
-    """The *n* free cells closest to *centre* by walking distance."""
-    dist = grid.bfs_distances(centre)
-    return sorted(dist, key=lambda c: (dist[c], c))[:n]
+def check_request(p) -> dict:
+    if not isinstance(p, dict):
+        raise ValueError("Expected a JSON object.")
+    comm, failure, seed, verify = (p.get(k) for k in ("comm", "failure", "seed", "verify_claims"))
+    if comm not in COMM_MODES:
+        raise ValueError(f"comm must be one of {COMM_MODES}.")
+    if failure not in FAILURE_MODES:
+        raise ValueError(f"failure must be one of {FAILURE_MODES}.")
+    if type(seed) is not int or not 0 <= seed <= MAX_SEED:
+        raise ValueError(f"seed must be an integer in [0, {MAX_SEED}].")
+    if type(verify) is not bool:
+        raise ValueError("verify_claims must be true or false.")
+    return {"comm": comm, "failure": failure, "seed": seed, "verify_claims": verify}
 
 
-def comms_for(comm: str, compare: str) -> list[str]:
-    if compare == "all":
-        return list(COMM_MODES)
-    return [comm] if compare in ("off", comm) else [comm, compare]
-
-
-MAX_GRID = 120
-MAX_AGENTS = 200
-MAX_BODY = 1 << 20
-
-
-def cell(value):
-    if value is None:
-        return None
-    if not (isinstance(value, (list, tuple)) and len(value) == 2
-            and all(isinstance(v, int) and not isinstance(v, bool) for v in value)):
-        raise ValueError(f"A cell is two integers, got {value!r}.")
-    return (value[0], value[1])
-
-
-def check_params(p: dict) -> None:
-    for key, low, high in (("grid", 2, MAX_GRID), ("agents", 1, MAX_AGENTS), ("ticks", 1, 1_000_000)):
-        v = p[key]
-        if not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high:
-            raise ValueError(f"{key} must be an integer in [{low}, {high}], got {v!r}.")
-    if p.get("search", "bfs") not in SEARCH_MODES:
-        raise ValueError(f"search must be one of {SEARCH_MODES}.")
-
-
-def build_sims(p: dict) -> list[Simulation]:
-    check_params(p)
-    n = p["agents"]
-    source = cell(p.get("source"))
-    starts = [cell(c) for c in p["start_cells"]] if p.get("start_cells") else None
-
-    def make(comm, starts):
-        return Simulation(
-            grid_width=p["grid"],
-            grid_height=p["grid"],
-            num_agents=n,
-            communication_mode=comm,
-            comm_radius=p["comm_radius"],
-            move_cost=p["move_cost"],
-            message_cost=p["message_cost"],
-            failure=FailureModel(
-                mode=p["failure"],
-                n_faulty=p["n_faulty"],
-                onset_tick=p["onset"],
-                inflation=p["inflation"],
-                bias=p["bias"],
-                delay=p["delay"],
-                loss_prob=p["loss_prob"],
-                seed=p["seed"],
-            ),
-            seed=p["seed"],
-            source=source,
-            start_cells=starts,
-        )
-
-    comms = comms_for(p["comm"], p["compare"])
-    spawn = cell(p.get("spawn_centre"))
-    if spawn or p.get("new_starts") or (starts and len(starts) != n):
-        grid = make(comms[0], None).grid
-        starts = cluster_start_cells(grid, spawn, n) if spawn else station_start_positions(grid, n, random.Random())
-    # The first run fixes source and starts, so every pane faces the same problem.
-    first = make(comms[0], starts)
-    search_mode = p.get("search", "bfs")
-    first.field._search_mode = search_mode
-    result = [first]
-    for c in comms[1:]:
-        s = make(c, first.start_cells)
-        s.field._search_mode = search_mode
-        result.append(s)
-    return result
-
-
-def comm_pairs(sim: Simulation) -> list[tuple[int, int]]:
-    if sim.communication_mode == "none":
-        return []
-    live = [a for a in sim.agents if a.active]
+def build_pair(p: dict) -> list[Simulation]:
+    """The healthy swarm, then the same swarm on the same seed with the fault."""
     return [
-        (a.agent_id, b.agent_id)
-        for i, a in enumerate(live)
-        for b in live[i + 1:]
-        if sim.communication_mode == "A" or sim._can_hear(a, b)
+        Simulation(
+            grid_width=SETTING["grid"],
+            grid_height=SETTING["grid"],
+            num_agents=SETTING["agents"],
+            comm_radius=SETTING["comm_radius"],
+            communication_mode=p["comm"],
+            verify_claims=p["verify_claims"],
+            failure=FailureModel(mode=mode, n_faulty=SETTING["n_faulty"], seed=p["seed"]),
+            seed=p["seed"],
+        )
+        for mode in ("none", p["failure"])
     ]
 
 
-def lured(sim: Simulation) -> list[int]:
-    """Agents whose best belief overstates the true field by a signal's worth, at a cell away from the source.
-
-    A belief above the true value is a noise peak or a lie; one that merely reads real gradient near the
-    source is not counted, so the ring shows misinformation and not progress.
-    """
+def fooled(sim: Simulation) -> list[int]:
+    """Working agents that currently believe the liars' claim."""
+    if sim.failure.mode != "byzantine":
+        return []
+    claim = sim.failure.lie_fraction * sim.field.t_max
     return [
         a.agent_id for a in sim.agents
-        if a.active
-        and a.believed_best_reading - sim.field.value_at_deterministic(a.believed_best_position) >= a.signal_threshold
-        and sim.field.distance_to_source(a.believed_best_position) > sim.arrival_radius
+        if a.agent_id not in sim.failure.faulty_ids
+        and a.believed_best_position == sim.failure.decoy
+        and a.believed_best_reading == claim
     ]
 
 
-def load_evidence(path: Path = EVIDENCE) -> dict:
-    if not path.exists():
-        return {}
-    table: dict = {}
-    with path.open(newline="") as f:
-        for row in csv.DictReader(f):
-            table.setdefault(row["failure_mode"], {})[row["comm_mode"]] = float(row["converged_pct"])
-    return table
-
-
-def frame(sim: Simulation, record, found) -> dict:
-    leader = max(sim.agents, key=lambda a: a.believed_best_reading)
+def frame(sim: Simulation) -> dict:
     return {
         "pos": [a.position for a in sim.agents],
-        "lured": lured(sim),
-        "guess": leader.believed_best_position,
-        "links": comm_pairs(sim),
-        "rec": asdict(record),
-        "conv": sim.convergence_tick,
-        "found": found,
+        "links": sorted(sim.last_links),
+        "fooled": fooled(sim),
+        "arrived": sim.log[-1].n_arrived if sim.log else 0,
+        "active": sum(a.active for a in sim.agents),
+        "done": sim.convergence_tick,
     }
 
 
 def stream(p: dict):
-    """Setup, then one message per tick until every run has converged or timed out."""
-    sims = build_sims(p)
-    first, max_ticks = sims[0], p["ticks"]
-    grid = first.grid
+    """Setup, then one message per tick until both swarms have gathered or run out of time."""
+    sims = build_pair(p)
+    healthy, faulty = sims
+    grid = healthy.grid
     yield {
         "type": "setup",
-        "w": grid.width,
-        "h": grid.height,
+        "size": grid.width,
         "walls": sorted(grid.walls),
-        "field": [[first.field.value_at_deterministic((x, y)) if (x, y) in grid.free_cells else None
-                   for x in range(grid.width)] for y in range(grid.height)],
-        "source": first.field.source,
-        "start_cells": first.start_cells,
-        "arrival_radius": first.arrival_radius,
-        "need": math.ceil(first.convergence_fraction * len(first.agents)),
-        "free_cells": len(grid.free_cells),
-        "max_ticks": max_ticks,
-        "fault": first.failure.mode,
-        "onset": first.failure.onset_tick,
-        "panes": [{"comm": s.communication_mode, "faulty": sorted(s.failure.faulty_ids),
-                   "frame": frame(s, s._measure(0), None)} for s in sims],
+        "glow": [(*c, round(v / healthy.field.t_max, 3)) for c in sorted(grid.free_cells)
+                 if (v := healthy.field.value_at_deterministic(c)) > 0],
+        "source": healthy.field.source,
+        "decoy": faulty.failure.decoy if p["failure"] == "byzantine" else None,
+        "faulty": sorted(faulty.failure.faulty_ids),
+        "max_ticks": SETTING["ticks"],
+        "frames": [frame(s) for s in sims],
     }
-    found = [None] * len(sims)
-    while True:
+    for tick in range(1, SETTING["ticks"] + 1):
         frames = []
-        for i, sim in enumerate(sims):
-            if sim.convergence_tick is not None or sim.tick_count >= max_ticks:
+        for sim in sims:
+            if sim.convergence_tick is not None:
                 frames.append(None)
                 continue
-            record = sim.run_tick()
-            if found[i] is None and record.min_distance <= sim.arrival_radius:
-                finder = min(sim.agents, key=lambda a: sim.field.distance_to_source(a.position))
-                found[i] = (record.tick, finder.agent_id)
-            frames.append(frame(sim, record, found[i]))
-        if all(f is None for f in frames):
+            sim.run_tick()
+            frames.append(frame(sim))
+        if not any(frames):
             return
-        yield {"type": "tick", "panes": frames}
+        yield {"type": "tick", "tick": tick, "frames": frames}
 
 
-def make_handler(defaults: dict):
-    page = (PAGE.read_text(encoding="utf-8").replace("__DEFAULTS__", json.dumps(defaults))
+def load_evidence(root: Path = EVIDENCE) -> dict:
+    """Measured results per rule, communication mode and fault. Empty if the sweep has not been run."""
+    table: dict = {}
+    for rule in ("trust", "verify"):
+        path = root / rule / "summary.csv"
+        if not path.exists():
+            continue
+        with path.open(newline="") as f:
+            for row in csv.DictReader(f):
+                table.setdefault(rule, {}).setdefault(row["comm_mode"], {})[row["failure_mode"]] = {
+                    "runs": int(row["runs"]),
+                    "gathered": float(row["converged_pct"]),
+                    "median": float(row["median_ticks"]) if row["median_ticks"] else None,
+                }
+    return table
+
+
+def is_local(host: str | None) -> bool:
+    return urlsplit(f"//{host or ''}").hostname in ("127.0.0.1", "localhost")
+
+
+def make_handler(seed: int):
+    page = (PAGE.read_text(encoding="utf-8").replace("__SEED__", str(seed))
             .replace("__EVIDENCE__", json.dumps(load_evidence())).encode())
 
     class Handler(BaseHTTPRequestHandler):
@@ -212,7 +148,17 @@ def make_handler(defaults: dict):
         def log_message(self, *args):
             pass
 
+        def allowed(self) -> bool:
+            # Any website open in the same browser can send requests to this port.
+            origin = self.headers.get("Origin")
+            if is_local(self.headers.get("Host")) and (origin is None or is_local(urlsplit(origin).netloc)):
+                return True
+            self.send_error(403)
+            return False
+
         def do_GET(self):
+            if not self.allowed():
+                return
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
@@ -220,68 +166,53 @@ def make_handler(defaults: dict):
             self.wfile.write(page)
 
         def do_POST(self):
+            if not self.allowed():
+                return
             try:
                 length = int(self.headers["Content-Length"])
                 if not 0 < length <= MAX_BODY:
                     raise ValueError("Content-Length out of range.")
                 self.connection.settimeout(10)
-                p = json.loads(self.rfile.read(length))
+                p = check_request(json.loads(self.rfile.read(length)))
                 self.connection.settimeout(None)
-                messages = stream(p)
-                setup = next(messages)
-            except (ValueError, KeyError, TypeError, OSError) as e:
-                self.send_error(400, str(e))
+            except (ValueError, TypeError, OSError, RecursionError):
+                self.send_error(400)
                 return
+            messages = stream(p)
+            setup = next(messages)
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.end_headers()
             try:
                 for msg in chain([setup], messages):
-                    self.wfile.write(json.dumps(msg).encode() + b"\n")
+                    self.wfile.write(json.dumps(msg, allow_nan=False).encode() + b"\n")
             except ConnectionError:
-                # The page aborts the request whenever the panel starts a new run.
+                # The page aborts the request whenever the visitor starts a new run.
                 pass
 
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second demo bind the same port and never be reached.
+    allow_reuse_address = sys.platform != "win32"
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--comm", default="C", choices=COMM_MODES)
-    p.add_argument("--failure", default="none", choices=FAILURE_MODES)
-    p.add_argument("--compare", default="off", choices=COMPARE_OPTIONS,
-                   help="run a second mode, or all four, on the same seed")
-    p.add_argument("--grid", type=int, default=60)
-    p.add_argument("--agents", type=int, default=12)
-    p.add_argument("--comm-radius", type=float, default=8.0)
-    p.add_argument("--n-faulty", type=int, default=1)
-    p.add_argument("--onset", type=int, default=0)
-    p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
-    p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
-    p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
-    p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
-    p.add_argument("--move-cost", type=float, default=1.0, help="energy per step")
-    p.add_argument("--message-cost", type=float, default=0.1, help="energy per message sent")
-    p.add_argument("--ticks", type=int, default=400)
-    p.add_argument("--seed", type=int, help="fixes walls, source and start cells; random if omitted")
+    p.add_argument("--seed", type=int, default=3, help="the first map shown")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true")
-    p.add_argument("--search", default="bfs", choices=SEARCH_MODES,
-                   help="search mode when outside gradient zone")
     args = p.parse_args(argv)
+    if not 0 <= args.seed <= MAX_SEED:
+        p.error(f"--seed must be in [0, {MAX_SEED}]")
 
-    if args.seed is None:
-        args.seed = random.randrange(10_000)
-    defaults = {
-        "grid": args.grid, "agents": args.agents, "comm": args.comm, "compare": args.compare,
-        "comm_radius": args.comm_radius, "failure": args.failure, "n_faulty": args.n_faulty,
-        "onset": args.onset, "inflation": args.inflation, "bias": args.bias, "delay": args.delay,
-        "loss_prob": args.loss_prob, "move_cost": args.move_cost, "message_cost": args.message_cost,
-        "seed": args.seed, "ticks": args.ticks, "search": args.search,
-    }
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(defaults))
+    try:
+        server = Server(("127.0.0.1", args.port), make_handler(args.seed))
+    except OSError:
+        p.error(f"port {args.port} is in use; is the demo already open? Try --port {args.port + 1}")
     url = f"http://127.0.0.1:{args.port}/"
-    print(f"seed {args.seed}   live view at {url}   (Ctrl+C to stop)")
+    print(f"demo at {url}   (Ctrl+C to stop)")
     if not args.no_browser:
         webbrowser.open(url)
     try:

@@ -21,6 +21,15 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
 #panel select { font: inherit; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: var(--ink); color: var(--card); cursor: pointer; }
 #panel .faults select { background: var(--bad); color: #fff; }
 #panel select option { background: var(--card); color: var(--ink); }
+/* The page draws this list itself, so each option can have a tip. Other browsers keep their own list. */
+@supports (appearance: base-select) {
+  #panel select, #panel select::picker(select) { appearance: base-select; }
+  #panel select { display: flex; justify-content: space-between; align-items: center; }
+  #panel select::picker(select) { background: var(--card); color: var(--ink); border: 1px solid var(--soft); border-radius: 5px; padding: 4px; margin-top: 4px; }
+  #panel select option { padding: 8px 10px; border-radius: 4px; }
+  #panel select option:hover, #panel select option:focus { background: var(--hover); }
+}
+#tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: 270px; padding: 9px 13px; border: 1px solid var(--soft); border-radius: 6px; background: var(--card); color: var(--ink); font-size: 17px; pointer-events: none; }
 #panel button:hover { background: var(--hover); }
 #panel button[aria-pressed=true] { background: var(--ink); color: var(--card); }
 #panel .faults button[aria-pressed=true] { background: var(--bad); }
@@ -58,22 +67,23 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 <body>
 <div id="panel">
   <h1>What breaks a swarm?</h1>
-  <button id="ask">? &nbsp;What do these mean</button>
+  <button id="ask" data-tip="Explains every option and what the shapes on the map mean.">? &nbsp;What do these mean</button>
   <div class="faults"><h2><label for="failure">What goes wrong</label></h2>
     <select id="failure"></select>
-    <div class="row" id="count" role="group" aria-label="How many liars">How many <button data-set="n_faulty:1">1</button><button data-set="n_faulty:2">2</button><button data-set="n_faulty:3">3</button></div></div>
+    <div class="row" id="count" role="group" aria-label="How many liars">How many <button data-set="n_faulty:1" data-tip="1 robot lies.">1</button><button data-set="n_faulty:2" data-tip="2 robots tell the same lie.">2</button><button data-set="n_faulty:3" data-tip="3 robots tell the same lie.">3</button></div></div>
   <div><h2><label for="comm">Who hears a robot</label></h2>
     <select id="comm"></select></div>
   <div role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
     <button data-set="verify_claims:false">Everything they hear</button>
     <button data-set="verify_claims:true">Their own check first</button></div>
-  <div class="go"><button id="move"></button><button id="replay">Replay</button><button id="next">New map</button><button id="theme"></button></div>
+  <div class="go"><button id="move"></button><button id="replay" data-tip="Plays the same run again from the start.">Replay</button><button id="next" data-tip="New walls, new robot places and a new leak.">New map</button><button id="theme" data-tip="Changes the page colours."></button></div>
 </div>
 <main>
   <p id="now" aria-live="polite"></p>
   <section><h2>Healthy swarm</h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
   <section><h2 id="faulty"></h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
 </main>
+<div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
   <button id="shut">Close</button>
   <h2 id="ht">Twelve robots look for a gas leak</h2>
@@ -214,9 +224,26 @@ const HELP = {
     true: ["Their own check first", "A robot ignores claims about squares it has measured itself."] },
 };
 for (const key of ["failure", "comm"]) {
-  $("#" + key).innerHTML = Object.entries(HELP[key]).map(([v, [name]]) => `<option value="${v}">${name}</option>`).join("");
+  $("#" + key).innerHTML = Object.entries(HELP[key]).map(([v, [name, text]]) => `<option value="${v}" data-tip="${text}">${name}</option>`).join("");
   $("#" + key).value = state[key];
 }
+for (const v in HELP.verify_claims) $(`[data-set="verify_claims:${v}"]`).dataset.tip = HELP.verify_claims[v][1];
+
+const tip = $("#tip");
+function hint(e) {
+  const el = e.target.closest?.("[data-tip]");
+  if (tip.matches(":popover-open")) tip.hidePopover();
+  if (!el || e.type === "focusin" && !el.matches(":focus-visible")) return;
+  tip.textContent = el.dataset.tip;
+  // Shown again each time, so it lies above an open list.
+  tip.showPopover();
+  const box = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(box.right + 12, innerWidth - w - 8) + "px";
+  tip.style.top = Math.max(8, Math.min(box.top + box.height / 2 - h / 2, innerHeight - h - 8)) + "px";
+}
+for (const type of ["pointerover", "focusin"]) document.addEventListener(type, hint);
+for (const type of ["pointerdown", "focusout"]) document.addEventListener(type, () => { if (tip.matches(":popover-open")) tip.hidePopover(); });
+document.documentElement.addEventListener("pointerleave", hint);
 const NOW = {
   silent: () => "3 robots on the right have crashed.",
   biased: () => "3 robots on the right have bad sensors.",
@@ -250,6 +277,8 @@ $("#help").onclick = e => { if (e.target === $("#help")) $("#help").close(); };
 function onstate() {
   document.body.classList.toggle("placing", placing);
   $("#move").textContent = placing ? "Start" : "Move the leak"; $("#move").classList.toggle("start", placing);
+  $("#move").dataset.tip = placing ? "Starts both swarms with the leak where it is now." : "Stops the run, so you can click a map to place the leak.";
+  for (const key of ["failure", "comm"]) $("#" + key).dataset.tip = HELP[key][state[key]][1];
   $("#now").textContent = placing ? "Click a map to place the gas leak, or press Start." : `${NOW[state.failure]()} ${HEARD[state.comm]}`;
   $("#faulty").textContent = nameOf(1);
   $("#count").hidden = state.failure !== "byzantine";

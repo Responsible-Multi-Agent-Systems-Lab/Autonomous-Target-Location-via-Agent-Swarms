@@ -1,4 +1,4 @@
 failure_mode,comm_mode,runs,converged_pct,converged_lo,converged_hi,median_ticks,mean_arrived,mean_final_distance,mean_belief_error,mean_misled,mean_cells_explored,mean_energy
-byzantine,A,100,5.0,2.2,11.2,,0.6,37.11169,37.2,11.4,231.54,15120.0
-byzantine,B,100,13.0,7.8,21.0,,3.58,26.64832,13.86,8.04,998.14,10235.028
-byzantine,C,100,0.0,0.0,3.7,,2.56,30.67003,12.69,9.43,661.9,11611.046
+byzantine,A,100,8.0,4.1,15.0,,0.96,36.14836,36.24,11.04,232.36,15120.0
+byzantine,B,100,14.0,8.5,22.1,,3.4,27.06167,13.97,8.04,976.9,10359.574
+byzantine,C,100,2.0,0.6,7.0,,2.46,30.70329,9.85,9.54,673.65,11673.378

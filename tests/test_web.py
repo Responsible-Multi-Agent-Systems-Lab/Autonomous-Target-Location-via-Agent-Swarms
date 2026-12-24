@@ -103,7 +103,7 @@ def test_one_liar_is_shown_as_one_liar():
 
 def test_evidence_keeps_liar_counts_apart():
     trust = load_evidence()["trust"]["B"]
-    assert [trust[k]["gathered"] for k in ("byzantine1", "byzantine2", "byzantine")] == [30, 13, 5]
+    assert [trust[k]["gathered"] for k in ("byzantine1", "byzantine2", "byzantine")] == [43, 14, 5]
 
 
 def test_evidence_is_empty_before_a_sweep(tmp_path):

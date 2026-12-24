@@ -11,7 +11,7 @@ from swarm.visualize import SUBFRAMES, SwarmVisualizer, cluster_start_cells
 
 def make_view(**overrides):
     params = dict(grid=20, agents=6, comm="C", compare="off", comm_radius=8.0, failure="byzantine", n_faulty=2,
-                  onset=0, inflation=1.5, bias=30.0, delay=5, loss_prob=0.5, move_cost=1.0, message_cost=0.1, seed=3,
+                  onset=0, lie_fraction=1.0, bias=30.0, delay=5, loss_prob=0.5, move_cost=1.0, message_cost=0.1, seed=3,
                   search="bfs")
     view = SwarmVisualizer({**params, **overrides}, 400)
     view._animate(blit=True)

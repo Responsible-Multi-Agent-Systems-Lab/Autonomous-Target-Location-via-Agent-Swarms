@@ -4,7 +4,7 @@ Each mode corrupts one specific stage of the sense -> communicate -> move loop,
 so a result can be attributed to a stage rather than to "something went wrong".
 
     silent    an agent stops sensing, moving and broadcasting   (crash fault)
-    byzantine an agent broadcasts an inflated reading           (value fault)
+    byzantine an agent claims the source is at a false cell     (value fault)
     stale     every message is delivered `delay` ticks late     (timing fault)
     lossy     every message is dropped with probability `p`     (omission fault)
     biased    an agent's own readings carry a constant offset   (sensor fault)
@@ -21,6 +21,8 @@ from dataclasses import dataclass, field as dc_field
 from typing import Dict, List, Tuple
 
 from swarm.agent import Agent, Message
+from swarm.field import ScalarField
+from swarm.grid import Cell
 
 MODES = ("none", "silent", "byzantine", "stale", "lossy", "biased")
 
@@ -36,14 +38,16 @@ class FailureModel:
     mode: str = "none"
     n_faulty: int = 1
     onset_tick: int = 0
-    inflation: float = 1.5
+    lie_fraction: float = 1.0
     bias: float = 30.0
     delay: int = 5
     loss_prob: float = 0.5
     seed: int | None = None
 
     faulty_ids: frozenset[int] = dc_field(default_factory=frozenset, init=False)
+    decoy: Cell | None = dc_field(default=None, init=False)
     _rng: random.Random = dc_field(default_factory=random.Random, init=False, repr=False)
+    _t_max: float = dc_field(default=0.0, init=False, repr=False)
     _queues: Dict[int, deque] = dc_field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self):
@@ -60,6 +64,17 @@ class FailureModel:
             self.faulty_ids = frozenset(a.agent_id for a in self._rng.sample(agents, n))
         self._queues = {a.agent_id: deque() for a in agents}
 
+    def place_decoy(self, field: ScalarField, min_fraction: float = 0.5) -> None:
+        """Fix the false cell every liar reports, far from the source.
+
+        A decoy near the source would guide the swarm instead of misleading it.
+        """
+        self._t_max = field.t_max
+        distance = {c: field.distance_to_source(c) for c in sorted(field.grid.free_cells)}
+        threshold = min_fraction * max(distance.values())
+        rng = random.Random(None if self.seed is None else f"decoy-{self.seed}")
+        self.decoy = rng.choice([c for c, d in distance.items() if d >= threshold])
+
     # -- per-stage hooks ------------------------------------------------
     def is_silent(self, agent: Agent, tick: int) -> bool:
         """True once a crash-faulted agent has stopped participating."""
@@ -72,13 +87,13 @@ class FailureModel:
         return 0.0
 
     def corrupt(self, agent: Agent, msg: Message, tick: int) -> Message:
-        """Rewrite an outgoing claim. A byzantine agent overstates what it found."""
+        """Rewrite an outgoing claim. A byzantine agent says it stands on the source, at the decoy.
+
+        Inflating a true reading in place is harmless: far from the source it is
+        inflated noise that nobody acts on, and near the source it points the right way.
+        """
         if self.mode == "byzantine" and agent.agent_id in self.faulty_ids and tick >= self.onset_tick:
-            # Inflate the liar's own best measurement, not its relayed belief: peers
-            # echo the inflated claim back, and inflating the echo again compounds
-            # the lie without bound (x1.5 per round, 4.8 became 9639 in 40 ticks).
-            return Message(agent.agent_id, agent.personal_best_position,
-                           agent.personal_best_reading * self.inflation, msg.tick)
+            return Message(agent.agent_id, self.decoy, self.lie_fraction * self._t_max, msg.tick)
         return msg
 
     def deliver(self, receiver_id: int, inbox: List[Message], tick: int) -> List[Message]:
@@ -104,7 +119,7 @@ class FailureModel:
         if self.mode == "lossy":
             return f"lossy(p={self.loss_prob})"
         if self.mode == "byzantine":
-            return f"byzantine(n={self.n_faulty},x{self.inflation})"
+            return f"byzantine(n={self.n_faulty},f={self.lie_fraction:g})"
         if self.mode == "biased":
             return f"biased(n={self.n_faulty},+{self.bias:g})"
         return f"{self.mode}(n={self.n_faulty})"

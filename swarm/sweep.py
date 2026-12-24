@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import statistics
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -37,7 +38,7 @@ def run_one(job: Dict[str, Any]) -> Dict[str, Any]:
         mode=job["failure_mode"],
         n_faulty=job["n_faulty"],
         onset_tick=job["onset_tick"],
-        inflation=job["inflation"],
+        lie_fraction=job["lie_fraction"],
         bias=job["bias"],
         delay=job["delay"],
         loss_prob=job["loss_prob"],
@@ -51,6 +52,7 @@ def run_one(job: Dict[str, Any]) -> Dict[str, Any]:
         comm_radius=job["comm_radius"],
         move_cost=job["move_cost"],
         message_cost=job["message_cost"],
+        verify_claims=job["verify_claims"],
         failure=failure,
         seed=job["seed"],
     )
@@ -71,7 +73,8 @@ def build_jobs(args: argparse.Namespace) -> List[Dict[str, Any]]:
             "max_ticks": args.ticks,
             "n_faulty": args.n_faulty,
             "onset_tick": args.onset,
-            "inflation": args.inflation,
+            "lie_fraction": args.lie_fraction,
+            "verify_claims": args.verify_claims,
             "bias": args.bias,
             "delay": args.delay,
             "loss_prob": args.loss_prob,
@@ -82,6 +85,23 @@ def build_jobs(args: argparse.Namespace) -> List[Dict[str, Any]]:
     ]
 
 
+def wilson(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% interval for a rate, in percent. Unlike the normal interval it is honest at 0% and 100%."""
+    p = successes / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return 100 * max(0.0, centre - half), 100 * min(1.0, centre + half)
+
+
+def median_ticks(group: List[Dict[str, Any]]) -> float | None:
+    """Median time to gather over all runs, or None when the median run never gathered.
+
+    The median over converged runs only would make a fault that ruins most runs look fast.
+    """
+    middle = statistics.median(math.inf if r["convergence_tick"] is None else r["convergence_tick"] for r in group)
+    return None if math.isinf(middle) else middle
+
+
 def summarise(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Aggregate runs by (failure mode, comm mode) across seeds."""
     cells: Dict[tuple, List[Dict[str, Any]]] = {}
@@ -90,11 +110,16 @@ def summarise(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
     out = []
     for (fail, comm), group in cells.items():
+        converged = sum(r["converged"] for r in group)
+        lo, hi = wilson(converged, len(group))
         out.append({
             "failure_mode": fail,
             "comm_mode": comm,
             "runs": len(group),
-            "converged_pct": 100.0 * sum(r["converged"] for r in group) / len(group),
+            "converged_pct": 100.0 * converged / len(group),
+            "converged_lo": round(lo, 1),
+            "converged_hi": round(hi, 1),
+            "median_ticks": median_ticks(group),
             "mean_arrived": statistics.mean(r["final_arrived"] for r in group),
             "mean_final_distance": statistics.mean(r["final_mean_distance"] for r in group),
             "mean_belief_error": statistics.mean(r["final_belief_error"] for r in group),
@@ -132,7 +157,7 @@ def demo(args: argparse.Namespace) -> None:
         mode=args.failure[0],
         n_faulty=args.n_faulty,
         onset_tick=args.onset,
-        inflation=args.inflation,
+        lie_fraction=args.lie_fraction,
         bias=args.bias,
         delay=args.delay,
         loss_prob=args.loss_prob,
@@ -146,6 +171,7 @@ def demo(args: argparse.Namespace) -> None:
         comm_radius=args.comm_radius,
         move_cost=args.move_cost,
         message_cost=args.message_cost,
+        verify_claims=args.verify_claims,
         failure=failure,
         seed=args.seed,
     )
@@ -170,7 +196,8 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--ticks", type=int, default=1000)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0, help="tick at which the fault starts")
-    p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
+    p.add_argument("--lie-fraction", type=float, default=1.0, help="byzantine claim, as a fraction of the source value")
+    p.add_argument("--verify-claims", action="store_true", help="agents ignore claims about cells they measured themselves")
     p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
     p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
@@ -180,6 +207,8 @@ def main(argv: List[str] | None = None) -> int:
     p.add_argument("--out", default="results")
     p.add_argument("--demo", action="store_true", help="one run with a per-tick trace")
     args = p.parse_args(argv)
+    if args.seeds < 1:
+        p.error("--seeds must be at least 1")
 
     if args.demo:
         demo(args)

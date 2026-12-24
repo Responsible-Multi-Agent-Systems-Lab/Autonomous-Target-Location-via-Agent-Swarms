@@ -176,7 +176,7 @@ def test_every_comm_mode_runs_and_logs(mode):
     sim = Simulation(20, 20, num_agents=5, communication_mode=mode, seed=3)
     sim.run(max_ticks=40, stop_on_convergence=False)
     assert len(sim.log) == 40
-    assert sim.log[-1].n_messages == 0 if mode == "none" else True
+    assert (sum(r.n_messages for r in sim.log) == 0) == (mode == "none")
 
 
 def test_unknown_comm_mode_is_rejected():
@@ -292,39 +292,55 @@ def test_a_silent_agent_stops_moving_at_onset():
     assert [a.position for a in frozen] == positions
 
 
-def test_a_byzantine_agent_inflates_what_it_broadcasts():
-    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=3.0, seed=1)
-    agent = Agent(0, (0, 0), Grid(5, 5), seed=1)
-    failure.assign([agent])
-    agent.personal_best_reading, agent.personal_best_position = 10.0, (0, 0)
-    honest = Message(sender_id=0, position=(0, 0), reading=10.0, tick=1)
-    assert failure.corrupt(agent, honest, tick=1).reading == 30.0
+def liar_swarm(**kwargs):
+    failure = FailureModel(mode="byzantine", n_faulty=3, seed=4)
+    return Simulation(40, 40, num_agents=12, communication_mode="A", failure=failure, seed=4, **kwargs)
 
 
-def test_a_byzantine_lie_does_not_compound_through_relayed_echoes():
-    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=1.5, seed=1)
-    sim = Simulation(60, 60, num_agents=4, communication_mode="A", failure=failure, seed=1)
-    liar = sim.agents[next(iter(failure.faulty_ids))]
-    for _ in range(40):
+def test_a_liar_reports_the_source_value_at_a_cell_far_from_the_source():
+    sim = liar_swarm()
+    liar = next(a for a in sim.agents if a.agent_id in sim.failure.faulty_ids)
+    said = sim.failure.corrupt(liar, liar.emit(1), tick=1)
+    assert said.reading == sim.field.t_max
+    assert said.position == sim.failure.decoy == liar_swarm().failure.decoy
+    assert sim.field.distance_to_source(said.position) > 5 * sim.arrival_radius
+
+
+def test_liars_stop_the_swarm_and_checking_claims_brings_it_back():
+    trusting, checking = liar_swarm(), liar_swarm(verify_claims=True)
+    trusting.run(600)
+    checking.run(600)
+    assert trusting.convergence_tick is None
+    assert checking.convergence_tick is not None
+
+
+def test_a_checked_claim_is_not_believed_again():
+    for verify, believed in ((False, (1, 0)), (True, (0, 0))):
+        agent = Agent(0, (0, 0), Grid(3, 1), verify_claims=verify, seed=1)
+        agent._counts[(1, 0)] = 1
+        agent.receive([Message(sender_id=1, position=(1, 0), reading=100.0, tick=1)])
+        assert agent.believed_best_position == believed
+
+
+def test_a_crash_does_not_change_what_healthy_agents_sense():
+    def first_readings(mode):
+        sim = Simulation(30, 30, num_agents=8, failure=FailureModel(mode=mode, n_faulty=3, seed=4), seed=4)
         sim.run_tick()
-        assert max(a.believed_best_reading for a in sim.agents) <= 1.5 * max(
-            a.personal_best_reading for a in sim.agents) + 1e-9
-    assert liar.believed_best_reading < 1.5 * sim.field.t_max
+        return {a.agent_id: a.last_reading for a in sim.agents if a.active}
+
+    healthy, crashed = first_readings("none"), first_readings("silent")
+    assert len(crashed) == 5
+    assert all(healthy[i] == reading for i, reading in crashed.items())
 
 
-def test_a_byzantine_lie_outbids_an_agent_standing_on_the_source():
-    """An inflated reading from near the source beats a true one from the source itself."""
-    source, liar_cell, far_cell = (20, 20), (20, 24), (0, 0)
-    failure = FailureModel(mode="byzantine", n_faulty=1, inflation=4.0, seed=1)
-    sim = Simulation(
-        40, 40, wall_density=0.0, num_agents=3, communication_mode="A", failure=failure,
-        seed=1, source=source, start_cells=[source, liar_cell, far_cell],
-    )
-    failure.faulty_ids = frozenset({1})
-    sim.run_tick()
-    listener = sim.agents[2]
-    assert listener.believed_best_position == liar_cell
-    assert listener.believed_best_reading > sim.field.t_max
+def test_an_agent_that_crashed_at_the_source_has_not_arrived():
+    failure = FailureModel(mode="silent", n_faulty=1, seed=1)
+    sim = Simulation(20, 20, wall_density=0.0, num_agents=2, failure=failure, seed=1,
+                     source=(10, 10), start_cells=[(10, 10), (0, 0)])
+    failure.faulty_ids = frozenset({0})
+    record = sim.run_tick()
+    assert (record.n_arrived, record.n_active) == (0, 1)
+    assert sim.convergence_tick is None
 
 
 def test_stale_delivery_holds_messages_back_by_the_delay():
@@ -477,7 +493,7 @@ def test_levy_walk_keeps_a_heading_for_a_run():
 class _FlatField:
     _search_mode = "bfs"
 
-    def value_at(self, pos):
+    def value_at(self, pos, rng=None):
         return 0.0
 
     t_max = 100.0
@@ -501,3 +517,29 @@ def test_an_agent_on_flat_ground_ignores_a_claim_below_source_level():
     for _ in range(30):
         agent.decide_and_move(_FlatField())
     assert len(agent.visited_cells) == 20
+
+
+@pytest.mark.parametrize("search", ["bfs", "dfs", "least", "levy", "random"])
+def test_no_search_mode_moves_an_agent_more_than_one_step(search):
+    sim = Simulation(30, 30, num_agents=8, communication_mode="none", seed=1)
+    sim.field._search_mode = search
+    for _ in range(150):
+        before = [a.position for a in sim.agents]
+        sim.run_tick()
+        for agent, old in zip(sim.agents, before):
+            assert agent.position == old or agent.position in sim.grid.neighbours(*old)
+
+
+def test_exploration_noise_can_be_switched_off():
+    sim = Simulation(20, 20, num_agents=2, epsilon=0.0, seed=1)
+    sim.run_tick()
+    assert all(a.epsilon == 0.0 for a in sim.agents)
+
+
+def test_recorded_links_are_the_pairs_in_range_before_the_move():
+    sim = Simulation(20, 20, num_agents=8, communication_mode="B", seed=3)
+    for _ in range(20):
+        expected = {(a.agent_id, b.agent_id) for a in sim.agents for b in sim.agents
+                    if a.agent_id < b.agent_id and sim._can_hear(a, b)}
+        sim.run_tick()
+        assert sim.last_links == expected

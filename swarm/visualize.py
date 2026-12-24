@@ -66,7 +66,7 @@ FAULTS = {
 FAULT_COLORS = {"silent": MUTED, "byzantine": FAULTY, "biased": "#b57cf0", "stale": FAULTY, "lossy": FAULTY}
 # One slider drives whichever parameter makes the current fault worse.
 SEVERITY = {
-    "byzantine": ("inflation", 1.0, 5.0, "claims x{:.1f}"),
+    "byzantine": ("lie_fraction", 0.0, 1.0, "claims {:.1f} of peak"),
     "biased": ("bias", 0.0, 100.0, "+{:.0f} per reading"),
     "stale": ("delay", 0, 30, "{:.0f} ticks late"),
     "lossy": ("loss_prob", 0.0, 1.0, "{:.0%} dropped"),
@@ -356,7 +356,7 @@ class SwarmVisualizer:
                 mode=p["failure"],
                 n_faulty=p["n_faulty"],
                 onset_tick=p["onset"],
-                inflation=p["inflation"],
+                lie_fraction=p["lie_fraction"],
                 bias=p["bias"],
                 delay=p["delay"],
                 loss_prob=p["loss_prob"],
@@ -426,7 +426,9 @@ class SwarmVisualizer:
         if self.spawn_centre is not None:
             self.start_cells = cluster_start_cells(grid, self.spawn_centre, n)
         elif new_starts or len(self.start_cells) != n:
-            self.start_cells = station_start_positions(grid, n, random.Random())
+            # Only an explicit restart draws fresh starts; a new agent count keeps the seed's.
+            rng = random.Random() if new_starts else random.Random(self.p["seed"])
+            self.start_cells = station_start_positions(grid, n, rng)
         self._draw_runs()
         # A draw before the first animation frame would bake these into the background.
         for artist in self._artists():
@@ -860,7 +862,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--comm-radius", type=float, default=8.0)
     p.add_argument("--n-faulty", type=int, default=1)
     p.add_argument("--onset", type=int, default=0)
-    p.add_argument("--inflation", type=float, default=1.5, help="byzantine reading multiplier")
+    p.add_argument("--lie-fraction", type=float, default=1.0, help="byzantine claim, as a fraction of the source value")
     p.add_argument("--bias", type=float, default=30.0, help="biased sensor offset")
     p.add_argument("--delay", type=int, default=5, help="stale delivery delay in ticks")
     p.add_argument("--loss-prob", type=float, default=0.5, help="lossy drop probability")
@@ -883,7 +885,7 @@ def main(argv: list[str] | None = None) -> int:
     params = {
         "grid": args.grid, "agents": args.agents, "comm": args.comm, "compare": args.compare, "comm_radius": args.comm_radius,
         "failure": args.failure, "n_faulty": args.n_faulty, "onset": args.onset,
-        "inflation": args.inflation, "bias": args.bias, "delay": args.delay, "loss_prob": args.loss_prob,
+        "lie_fraction": args.lie_fraction, "bias": args.bias, "delay": args.delay, "loss_prob": args.loss_prob,
         "move_cost": args.move_cost, "message_cost": args.message_cost, "seed": args.seed,
         "search": args.search,
     }

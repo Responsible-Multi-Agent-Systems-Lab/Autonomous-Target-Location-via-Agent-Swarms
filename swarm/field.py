@@ -52,8 +52,13 @@ class ScalarField:
         """Ground-truth geodesic distance from *pos* to the source."""
         return self._dist.get(pos, float("inf"))
 
-    def value_at(self, pos: Cell, *, noise: bool = True) -> float:
-        """Field value at *pos*, with sensor noise by default. Walls read ``-inf``."""
+    def value_at(self, pos: Cell, *, noise: bool = True, rng: random.Random | None = None) -> float:
+        """Field value at *pos*, with sensor noise by default. Walls read ``-inf``.
+
+        Each agent passes its own *rng*. On one shared stream a crashed agent stops
+        drawing, every later agent gets different noise, and the paired comparison
+        measures the noise as well as the fault.
+        """
         if pos not in self.grid.free_cells:
             return float("-inf")
         # Beyond the gradient cutoff the gradient is zero, so agents see only noise there.
@@ -63,7 +68,7 @@ class ScalarField:
         else:
             base = self.t_max * math.exp(-dist / self.decay_rate)
         if noise:
-            base += self._rng.gauss(0.0, self.noise_std)
+            base += (rng or self._rng).gauss(0.0, self.noise_std)
         return base
 
     def value_at_deterministic(self, pos: Cell) -> float:

@@ -52,6 +52,7 @@ class Agent:
         levy_alpha: float = 2.0,
         signal_threshold: float = 6.0,
         found_fraction: float = 0.9,
+        verify_claims: bool = False,
         seed: int | None = None,
     ):
         self.agent_id = agent_id
@@ -65,11 +66,13 @@ class Agent:
         self.found_fraction = found_fraction
         self.epsilon = epsilon
         self.epsilon_decay = epsilon_decay
-        self.epsilon_min = epsilon_min
+        self.epsilon_min = min(epsilon_min, epsilon)
         self.pull_margin = pull_margin
         self.move_connectivity = move_connectivity
         self.levy_alpha = levy_alpha
+        self.verify_claims = verify_claims
         self.rng = random.Random(seed)
+        self.noise_rng = random.Random(None if seed is None else f"noise-{seed}")
 
         self.personal_best_position: Cell = start_pos
         self.personal_best_reading: float = float("-inf")
@@ -100,7 +103,7 @@ class Agent:
         *bias* is an additive sensor miscalibration injected by the failure layer;
         it is applied to the reading the agent believes, not to the field.
         """
-        sample = field.value_at(self.position) + bias
+        sample = field.value_at(self.position, rng=self.noise_rng) + bias
         self._sums[self.position] = self._sums.get(self.position, 0.0) + sample
         self._counts[self.position] = self._counts.get(self.position, 0) + 1
         estimate = self._sums[self.position] / self._counts[self.position]
@@ -145,8 +148,14 @@ class Agent:
 
         An agent has no way to check a claim, so a single inflated reading can
         capture the belief of everyone that hears it. That is the point.
+
+        With *verify_claims* the agent ignores claims about a cell it has measured
+        itself. Without it, a liar that repeats its claim every tick is believed again
+        one tick after the agent stood on the cell and found nothing there.
         """
         for msg in messages:
+            if self.verify_claims and msg.position in self._counts:
+                continue
             if msg.reading > self.believed_best_reading:
                 self.believed_best_reading = msg.reading
                 self.believed_best_position = msg.position
@@ -221,8 +230,11 @@ class Agent:
         if unvisited:
             self._trail.append(self.position)
             return self.rng.choice(unvisited)
-        if self._trail:
+        # A random or gradient step leaves the trail behind, so its end may not be adjacent.
+        # Popping it anyway would teleport the agent.
+        if self._trail and self._trail[-1] in neighbours:
             return self._trail.pop()
+        self._trail.clear()
         return self.rng.choice(neighbours)
 
     # -- Decide & move -------------------------------------------------
@@ -272,7 +284,7 @@ class Agent:
                     toward_pb = pull_pb * (here_pb - pb_dist.get(n, here_pb + 1))
                     toward_bb = pull_bb * (here_bb - bb_dist.get(n, here_bb + 1))
                     # Local sensing: the agent samples the adjacent cell, noise and all.
-                    sensed = (field.value_at(n) + bias) / field.t_max
+                    sensed = (field.value_at(n, rng=self.noise_rng) + bias) / field.t_max
                     score = (
                         self.w * momentum
                         + self.c1 * toward_pb

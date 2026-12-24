@@ -114,6 +114,7 @@ class Simulation:
         convergence_fraction: float = 0.8,
         move_cost: float = 1.0,
         message_cost: float = 0.1,
+        verify_claims: bool = False,
         failure: FailureModel | None = None,
         seed: int | None = None,
     ):
@@ -174,13 +175,18 @@ class Simulation:
                 epsilon=epsilon,
                 epsilon_decay=epsilon_decay,
                 move_connectivity=move_connectivity,
+                verify_claims=verify_claims,
                 seed=None if seed is None else seed * 1000 + i,
             )
             for i in range(num_agents)
         ]
         self.failure.assign(self.agents)
+        self.failure.place_decoy(self.field)
 
         self.tick_count = 0
+        # Pairs that spoke this tick, for drawing. Agents move afterwards, so recomputing
+        # this from their positions would show links that carried no message.
+        self.last_links: set[tuple[int, int]] = set()
         self.log: List[TickRecord] = []
         self.convergence_tick: Optional[int] = None
 
@@ -197,6 +203,7 @@ class Simulation:
 
     def _exchange(self) -> int:
         """Run one round of communication. Returns the number of messages delivered."""
+        self.last_links = set()
         if self.communication_mode == "none":
             return 0
 
@@ -222,6 +229,7 @@ class Simulation:
             # failure layer later drops or delays it, so loss is never free.
             for speaker, _ in in_range:
                 speaker.energy_used += self.message_cost
+                self.last_links.add(tuple(sorted((speaker.agent_id, listener.agent_id))))
             heard = [msg for _, msg in in_range]
             inbox = self.failure.deliver(listener.agent_id, heard, self.tick_count)
             inboxes[listener.agent_id] = inbox
@@ -279,11 +287,13 @@ class Simulation:
     # -- measurement ---------------------------------------------------
     # Everything below reads the true source position. Agents never do.
     def _measure(self, n_messages: int) -> TickRecord:
-        distances = [self.field.distance_to_source(a.position) for a in self.agents]
-        leader = max(self.agents, key=lambda a: a.believed_best_reading)
+        # Crashed agents are left out: one that froze beside the source did not arrive.
+        live = [a for a in self.agents if a.active] or self.agents
+        distances = [self.field.distance_to_source(a.position) for a in live]
+        leader = max(live, key=lambda a: a.believed_best_reading)
         return TickRecord(
             tick=self.tick_count,
-            n_arrived=sum(1 for d in distances if d <= self.arrival_radius),
+            n_arrived=sum(1 for a, d in zip(live, distances) if a.active and d <= self.arrival_radius),
             n_active=sum(1 for a in self.agents if a.active),
             mean_distance=sum(distances) / len(distances),
             min_distance=min(distances),
@@ -299,7 +309,8 @@ class Simulation:
         misled = sum(
             1
             for a in self.agents
-            if self.field.distance_to_source(a.believed_best_position) > self.arrival_radius
+            if a.active
+            and self.field.distance_to_source(a.believed_best_position) > self.arrival_radius
         )
         return {
             "comm_mode": self.communication_mode,

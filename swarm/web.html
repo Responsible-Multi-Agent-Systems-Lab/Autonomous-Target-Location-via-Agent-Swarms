@@ -102,7 +102,7 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 <main>
   <p id="now" aria-live="polite"></p>
   <section><h2>Healthy swarm</h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
-  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span><button id="check" data-tip="Same map again, but a robot ignores claims about squares it has measured itself." hidden></button></div></div><canvas></canvas></section>
+  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span><button id="check" data-tip="Runs the same map again. Robots ignore claims about places they have already checked." hidden></button></div></div><canvas></canvas></section>
 </main>
 <div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
@@ -257,7 +257,7 @@ document.documentElement.addEventListener("pointerleave", hint);
 const NOW = {
   silent: () => "3 robots on the right have crashed.",
   biased: () => "3 robots on the right have bad sensors.",
-  byzantine: () => `${state.n_faulty} ${state.n_faulty > 1 ? "robots" : "robot"} on the right ${state.n_faulty > 1 ? "say" : "says"} the leak is somewhere else.`,
+  byzantine: () => `${state.n_faulty} ${state.n_faulty > 1 ? "robots" : "robot"} on the right ${state.n_faulty > 1 ? "are" : "is"} lying about where the leak is.`,
   lossy: () => "On the right, half of all messages vanish.",
   stale: () => "On the right, every message arrives late.",
 };
@@ -289,9 +289,9 @@ function onstate() {
   $("#move").textContent = placing ? "Start" : "Move the leak"; $("#move").classList.toggle("start", placing);
   $("#move").dataset.tip = placing ? "Starts both swarms with the leak where it is now." : "Stops the run, so you can click a map to place the leak.";
   for (const key of ["failure", "comm"]) $("#" + key).dataset.tip = HELP[key][state[key]][1];
-  $("#now").textContent = placing ? "Click a map to place the gas leak, or press Start." : `${NOW[state.failure]()} ${state.check ? "Now every robot trusts its own check first." : HEARD[state.comm]}`;
+  $("#now").textContent = placing ? "Click a map to place the gas leak, or press Start." : `${NOW[state.failure]()} ${state.check ? "Robots now double-check what they hear." : HEARD[state.comm]}`;
   $("#check").hidden = !state.check;
-  $("#check").textContent = state.check ? "Trust every message again" : "What if they check for themselves?";
+  $("#check").textContent = state.check ? "Stop double-checking" : "Let robots double-check";
   $("#faulty").textContent = nameOf(1);
   $("#count").hidden = state.failure !== "byzantine";
   for (const [key, items] of Object.entries(HELP))
@@ -330,7 +330,7 @@ function render(t) {
     const v = view(i);
     for (const one of p.views) draw(one, v, t);
     p.q(".time").textContent = v.time;
-    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? "ticks. Fooled: gathered at the false leak" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
+    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? `ticks, fooled by the ${state.n_faulty > 1 ? "liars" : "liar"}` : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
     p.el.classList.toggle("lost", v.never || v.trapped);
     if (i) $("#check").hidden = placing || state.failure !== "byzantine" || state.comm === "none" || !(state.check || v.trapped || v.never);
   });
@@ -413,7 +413,7 @@ function draw(p, v, t) {
       tag(hover, "leak here?", look.real);
     }
     tag(v.setup.source, "real leak", look.real);
-    if (v.decoy) tag(v.decoy, state.check && v.now.checked ? `${v.now.checked} checked: nothing here` : "false leak", look.lie);
+    if (v.decoy) tag(v.decoy, state.check && v.now.checked ? `${v.now.checked} ${v.now.checked > 1 ? "robots" : "robot"} found no leak` : "false leak", look.lie);
 }
 </script>
 </body>

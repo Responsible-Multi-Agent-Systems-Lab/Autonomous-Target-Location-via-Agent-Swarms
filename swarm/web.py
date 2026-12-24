@@ -112,8 +112,9 @@ def stream(p: dict):
             sim.run_tick()
             frames.append(frame(sim))
         if not any(frames):
-            return
+            break
         yield {"type": "tick", "tick": tick, "frames": frames}
+    yield {"type": "end"}
 
 
 def load_evidence(root: Path = EVIDENCE) -> dict:
@@ -134,7 +135,10 @@ def load_evidence(root: Path = EVIDENCE) -> dict:
 
 
 def is_local(host: str | None) -> bool:
-    return urlsplit(f"//{host or ''}").hostname in ("127.0.0.1", "localhost")
+    try:
+        return urlsplit(f"//{host or ''}").hostname in ("127.0.0.1", "localhost")
+    except ValueError:
+        return False
 
 
 def make_handler(seed: int):
@@ -151,7 +155,7 @@ def make_handler(seed: int):
         def allowed(self) -> bool:
             # Any website open in the same browser can send requests to this port.
             origin = self.headers.get("Origin")
-            if is_local(self.headers.get("Host")) and (origin is None or is_local(urlsplit(origin).netloc)):
+            if is_local(self.headers.get("Host")) and (origin is None or is_local(origin.partition("://")[2])):
                 return True
             self.send_error(403)
             return False
@@ -196,6 +200,8 @@ def make_handler(seed: int):
 class Server(ThreadingHTTPServer):
     # On Windows, address reuse lets a second demo bind the same port and never be reached.
     allow_reuse_address = sys.platform != "win32"
+    # The default backlog of 5 refuses connections when a visitor clicks quickly.
+    request_queue_size = 128
 
 
 def main(argv: list[str] | None = None) -> int:

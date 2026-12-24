@@ -11,7 +11,8 @@ REQUEST = {"comm": "A", "failure": "byzantine", "seed": 2, "verify_claims": Fals
 
 
 def run(**overrides):
-    setup, *ticks = stream({**REQUEST, **overrides})
+    setup, *ticks, end = stream({**REQUEST, **overrides})
+    assert end == {"type": "end"}
     return setup, ticks
 
 
@@ -61,7 +62,8 @@ def test_the_server_streams_one_json_line_per_tick(server):
     lines = [json.loads(line) for line in body.splitlines()]
     assert status == 200
     assert lines[0]["type"] == "setup"
-    assert [m["tick"] for m in lines[1:]] == list(range(1, len(lines)))
+    assert [m["tick"] for m in lines[1:-1]] == list(range(1, len(lines) - 1))
+    assert lines[-1] == {"type": "end"}
 
 
 @pytest.mark.parametrize("bad", [
@@ -77,6 +79,9 @@ def test_other_websites_cannot_drive_the_server(server):
     body = json.dumps(REQUEST)
     assert post(server, body, Origin="https://evil.example")[0] == 403
     assert post(server, body, Host="evil.example")[0] == 403
+    assert post(server, body, Host="[")[0] == 403
+    assert post(server, body, Origin="http://[")[0] == 403
+    assert post(server, json.dumps({**REQUEST, "failure": "none"}), Origin="http://127.0.0.1:8765")[0] == 200
 
 
 def test_evidence_is_empty_before_a_sweep(tmp_path):

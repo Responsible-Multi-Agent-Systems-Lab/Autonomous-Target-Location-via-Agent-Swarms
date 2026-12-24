@@ -24,7 +24,7 @@ button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); co
 main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
 .pane { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 18px; }
 .pane h2 { grid-column: 1 / -1; margin: 0; font-size: 23px; }
-.pane canvas { width: 100%; max-width: calc(100vh - 430px); min-width: 260px; aspect-ratio: 1; border: 2px solid var(--line); display: block; justify-self: end; }
+.pane canvas { width: 100%; max-width: calc(100vh - 505px); min-width: 260px; aspect-ratio: 1; border: 2px solid var(--line); display: block; justify-self: end; }
 .time { font-size: 68px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .unit { color: var(--soft); }
 .count { font-size: 30px; font-weight: 700; margin-top: 22px; font-variant-numeric: tabular-nums; }
@@ -34,12 +34,12 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
 .key i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; }
 #evidence { border-top: 2px solid var(--line); padding-top: 12px; }
 #evidence h2 { font-size: 21px; margin: 0 0 8px; }
-.bar { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; margin: 5px 0; }
+.bar { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: center; margin: 5px 0; }
 .bar.on { font-weight: 700; }
 .bar div { display: flex; align-items: center; gap: 10px; }
 .bar i { display: block; height: 18px; background: var(--robot); flex: none; }
 .bar.fault i { background: #9aa5b1; } .bar.fault.on i { background: var(--bad); }
-.bar.never i { background: repeating-linear-gradient(135deg, var(--bad) 0 6px, #f3c4c0 6px 12px); }
+.bar.fault.never i, .bar.fault.never.on i, .bar.never i { background: repeating-linear-gradient(135deg, var(--bad) 0 6px, #f3c4c0 6px 12px); }
 @media (max-width: 1100px) { main { grid-template-columns: 1fr; } .pane canvas { max-width: none; } }
 </style>
 </head>
@@ -50,7 +50,7 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
   <div class="group"><div><button id="replay">Replay</button><button id="next">New map</button></div></div>
 </header>
 <section class="controls">
-  <div class="group faults"><span id="lead">Break 3 of the 12 robots</span><div id="faults" role="group" aria-labelledby="lead"></div></div>
+  <div class="group faults"><span id="lead">What goes wrong on the right?</span><div id="faults" role="group" aria-labelledby="lead"></div></div>
   <div class="group"><span id="talk">Who hears a robot?</span><div id="comms" role="group" aria-labelledby="talk"></div></div>
   <div class="group"><span id="rule">Do robots trust what they hear?</span><div id="rules" role="group" aria-labelledby="rule"></div></div>
 </section>
@@ -63,10 +63,10 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
 <script>
 const EVIDENCE = __EVIDENCE__;
 const FAULTS = {
-  silent: ["Crash", "3 robots crashed", "They stop moving and talking."],
-  biased: ["Broken sensor", "3 robots with broken sensors", "Every reading is 30 too high."],
-  byzantine: ["Liars", "3 robots lying", "They say the leak is somewhere else."],
-  lossy: ["Lost messages", "half of all messages lost", "Every message has a 50% chance to vanish."],
+  silent: ["3 robots crash", "3 robots crashed", "They stop moving and talking."],
+  biased: ["3 bad sensors", "3 robots with broken sensors", "Every reading is 30 too high."],
+  byzantine: ["3 liars", "3 robots lying", "They say the leak is somewhere else."],
+  lossy: ["Half the messages lost", "half of all messages lost", "Every message has a 50% chance to vanish."],
 };
 const COMMS = { A: "Everyone", C: "Nearby, passed on", B: "Nearby only" };
 const RULES = { false: "Always", true: "Not if they checked it" };
@@ -101,6 +101,9 @@ async function start() {
     for (const b of $(id).children) b.setAttribute("aria-pressed", b.dataset.value === String(state[key]));
   $("faultTitle").textContent = "Same swarm, " + FAULTS[state.failure][1];
   drawKey(); drawEvidence();
+  // The old run must not play on under the new fault's title.
+  run = null;
+  for (const p of panes) { p.canvas.width = p.canvas.width; p.time.textContent = "0"; p.count.textContent = p.verdict.textContent = ""; }
   try {
     const res = await fetch("/", { method: "POST", signal, body: JSON.stringify(state) });
     if (!res.ok) throw new Error("server said " + res.status);
@@ -115,12 +118,16 @@ async function start() {
       for (const line of lines) {
         const msg = JSON.parse(line);
         if (msg.type === "setup") run = mine = { setup: msg, ticks: [msg.frames], clock: 0, ended: false };
+        else if (msg.type === "end") mine.ended = true;
         else mine.ticks.push(msg.frames.map((f, i) => f || mine.ticks.at(-1)[i]));
       }
     }
-    mine.ended = true;
+    if (!mine?.ended) throw new Error("the server stopped");
   } catch (e) {
-    if (e.name !== "AbortError") panes[1].verdict.textContent = "Demo stopped: " + e.message;
+    if (e.name === "AbortError") return;
+    run = null;
+    panes[1].verdict.className = "verdict bad";
+    panes[1].verdict.textContent = "Demo stopped: " + e.message;
   }
 }
 
@@ -176,9 +183,15 @@ function drawPane(i, t) {
   if (now.done != null) {
     const base = ticks[Math.min(k, last)][0].done;
     v.className = "verdict ok";
-    v.textContent = i && base ? (now.done > base * 1.1 ? `Gathered, ${(now.done / base).toFixed(1)}× slower` : "Gathered, no slower") : "Gathered";
+    v.textContent = i && base ? "Gathered, " + compare(now.done, base) : "Gathered";
   } else if (k >= cap) { v.className = "verdict bad"; v.textContent = `Never gathered in ${cap} ticks`; }
   else { v.className = "verdict"; v.textContent = fooled.size ? `${fooled.size} fooled by the lie` : "Searching"; }
+}
+
+function compare(ticks, base) {
+  const d = ticks - base, unit = Math.abs(d) === 1 ? "tick" : "ticks";
+  if (ticks >= base * 1.5) return `${(ticks / base).toFixed(1)}× slower`;
+  return d === 0 ? "just as fast" : `${Math.abs(d)} ${unit} ${d > 0 ? "later" : "sooner"}`;
 }
 
 let before = 0;
@@ -211,7 +224,7 @@ function drawEvidence() {
     + [["none", ["Healthy"]], ...Object.entries(FAULTS)].map(([mode, label]) => {
       const r = rows[mode], never = r.median == null;
       return `<div class="bar ${mode === "none" ? "" : "fault"} ${mode === state.failure ? "on" : ""} ${never ? "never" : ""}"><span>${label[0]}</span>`
-        + `<div><i style="width:${(never ? cap : r.median) / cap * 62}%"></i><span>${never ? "usually never" : Math.round(r.median) + " ticks"}, gathers on ${Math.round(r.gathered)}% of maps</span></div></div>`;
+        + `<div><i style="width:${(never ? cap : r.median) / cap * 62}%"></i><span>${never ? "" : Math.round(r.median) + " ticks, "}gathers on ${Math.round(r.gathered)}% of maps</span></div></div>`;
     }).join("");
 }
 start();

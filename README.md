@@ -23,13 +23,12 @@ python start.py                             # opens http://127.0.0.1:8765/
 
 The healthy swarm runs on the left. The same swarm, on the same map, with the fault
 you picked runs on the right. Both wait until you click a map to place the leak, or press
-**Start**. The panel has three choices, and its **?** button explains each option:
+**Start**. The panel has two choices, and its **?** button explains each option:
 
 | Choice | Options |
 |---|---|
 | What goes wrong | 1 to 3 liars, 3 crashes, 3 bad sensors, lost messages, late messages |
 | Who hears a robot | everyone, nearby with claims passed on, nearby only, nobody |
-| What robots believe | everything they hear, or their own check first |
 
 In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
 and a shared colour marks robots that pass messages on to each other. Drag a map to turn it.

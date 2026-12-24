@@ -5,7 +5,7 @@ swarms wait for you, so nothing moves until you press Start. Do not click a map 
 end: moving the leak changes the numbers. Limit from the call: 5 minutes.
 
 On seed 3 the healthy swarm gathers at 91 ticks, with 3 crashes at 99, with half the messages
-lost at 91, with 3 liars never, and with 3 liars and checking at 462.
+lost at 91, and with 3 liars never.
 
 | Time | On screen | Say |
 |---|---|---|
@@ -14,6 +14,6 @@ lost at 91, with 3 liars never, and with 3 liars and checking at 462.
 | 0:30-0:46 | The right swarm stands at the false leak, orange | "Three robots say the leak is over here. Everyone believes them, and the swarm never finds the real one." |
 | 0:46-1:02 | Under "What goes wrong" pick "Crash", then "Lost messages" | "Now compare that with robots that simply break. Three crash: the swarm still gets there, a little later. Lose half the messages: it still gets there." |
 | 1:02-1:20 | Pick "Liars", then click "1". Cut to Table 1 of the paper | "This is not one unlucky map. Over 100 maps, the healthy swarm always gathers. With a single liar, it gathers on 10. Robots that never talk manage 51." |
-| 1:20-1:40 | Click "3", then "Their own check first". Let it fast-forward | "One rule brings it back: do not believe claims about a place you have checked yourself. The swarm recovers on 99 maps, but typically over 100 ticks later." |
+| 1:20-1:40 | Stay on Table 1. Point at the last row, 3 liars with checking | "We also measured one rule that brings it back: do not believe claims about a place you have checked yourself. The swarm recovers on 99 maps, but typically over 100 ticks later." |
 | 1:40-1:52 | Under "Who hears a robot" pick "Nearby, passed on", then click "Move the leak" and click a map | "Visitors can change who hears whom, and put the leak anywhere." |
 | 1:52-2:00 | Title card: paper title, authors, AAMAS 2027 Demonstration Track | "Broken robots slow a swarm down. Lying robots stop it. Come and break ours." |

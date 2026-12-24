@@ -1,0 +1,55 @@
+name: experiments
+
+# Push a tag to start a run on any branch: git tag exp-20261225 && git push origin exp-20261225
+on:
+  push:
+    tags: ["exp-*"]
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: Maps per condition
+        default: "100"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
+
+  sweep:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        part: [main/trust, main/verify, sensor_high/trust, liars_1/trust, liars_1/verify, liars_2/trust, liars_2/verify]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - name: Run the sweep
+        env:
+          SEEDS: ${{ inputs.seeds || '100' }}
+          PART: ${{ matrix.part }}
+        run: |
+          PYTHON=$(which python) bash paper/run_experiments.sh "$SEEDS" "$(nproc)" out "$PART"
+          echo "name=data-${PART//\//-}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.name }}
+          # Kept from the parent folder, so the part's own path survives in the artifact.
+          path: |
+            out
+            pyproject.toml
+          if-no-files-found: error

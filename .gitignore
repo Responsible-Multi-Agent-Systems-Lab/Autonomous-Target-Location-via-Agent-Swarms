@@ -25,3 +25,5 @@ paper/*.out
 paper/*.synctex.gz
 paper/template/
 paper/*.cut
+paper/overleaf/
+paper/*.zip

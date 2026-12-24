@@ -57,11 +57,12 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px 
 main { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 10px 30px; grid-template-columns: 1fr 1fr; padding: 18px 34px; max-width: 1640px; width: 100%; margin: 0 auto; }
 #now { grid-column: 1 / -1; text-align: center; font-size: 27px; min-height: 2.6em; display: grid; place-content: center; }
 section { display: grid; justify-items: center; min-width: 0; }
-section h2 { font: 400 32px/1.2 var(--head); }
-canvas { width: 100%; aspect-ratio: 1.42; max-height: calc(100vh - 340px); display: block; cursor: grab; touch-action: none; }
+section h2 { font: 400 32px/1.2 var(--head); margin-bottom: 10px; }
+canvas { width: 100%; height: calc((100vh - 195px) * .56); display: block; cursor: grab; touch-action: none; }
+.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 22px; width: 100%; }
+.top .flat { grid-column: 2; width: auto; height: calc((100vh - 195px) * .44); aspect-ratio: 1; cursor: default; }
 canvas:active { cursor: grabbing; }
-.placing canvas { cursor: crosshair; }
-.score { text-align: center; min-height: 116px; }
+.placing canvas, .placing .top .flat { cursor: crosshair; }
 .score b { font-weight: 400; font-size: 76px; line-height: .95; display: block; font-variant-numeric: tabular-nums; }
 .lost b, .lost .verdict { color: var(--alert); }
 dialog { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
@@ -74,7 +75,7 @@ dialog dt.on { color: var(--alert); }
 dialog .key { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; } dialog .key h3, dialog .key p:last-child { grid-column: 1 / -1; }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 24px; } #panel h1 { font-size: 27px; margin-bottom: 24px; } .group { padding: 18px 0 22px; } .group h2 { font-size: 18px; margin-bottom: 10px; } .go { gap: 10px; padding-top: 22px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 24px; } #panel h1 { font-size: 27px; margin-bottom: 24px; } .group { padding: 18px 0 22px; } .group h2 { font-size: 18px; margin-bottom: 10px; } .go { gap: 10px; padding-top: 22px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score b { font-size: 54px; } canvas { height: calc((100vh - 150px) * .56); } .top { gap: 14px; } .top .flat { height: calc((100vh - 150px) * .44); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -97,8 +98,8 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 </div>
 <main>
   <p id="now" aria-live="polite"></p>
-  <section><h2>Healthy swarm</h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
-  <section><h2 id="faulty"></h2><canvas></canvas><div class="score"><div><b class="time">0</b><span class="verdict"></span></div></div></section>
+  <section><h2>Healthy swarm</h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
+  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
 </main>
 <div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
@@ -113,7 +114,7 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Robot that believes the lie</p>
       <p><svg viewBox="0 0 24 32"><path d="M3 30 8 12h8l5 18z" style="fill:var(--bad)"/><path d="M5 1h14v14H5z" style="fill:var(--bad)"/></svg>Broken or lying robot</p>
       <p><svg viewBox="0 0 24 32"><circle cx="12" cy="18" r="10" style="fill:var(--leak)" opacity=".5"/><circle cx="12" cy="24" r="6" style="fill:var(--leak)"/></svg>Gas, at the real leak</p>
-      <p>Gathered: 8 robots are at the leak. One tick is one step. Drag a map to turn it.</p></div>
+      <p>Gathered: 8 robots are at the leak. One tick is one step. Drag the lower map to turn it.</p></div>
   </div>
 </dialog>
 <script>
@@ -256,14 +257,14 @@ const NOW = {
   stale: () => "On the right, every message arrives late.",
 };
 const HEARD = { A: "Everyone hears everyone.", C: "Robots of one colour pass messages on to each other.", B: "A ring shows how far a robot is heard.", none: "The radio is off." };
-const panes = $$("section").map(el => ({ el, c: el.querySelector("canvas"), q: s => el.querySelector(s) }));
+const panes = $$("section").map(el => ({ el, q: s => el.querySelector(s), views: [...el.querySelectorAll("canvas")].map(c => ({ c, flat: c.className === "flat" })) }));
 let angle = .62;
-for (const p of panes) {
+for (const p of panes.flatMap(q => q.views)) {
   p.c.onpointerdown = e => { p.c.setPointerCapture(e.pointerId); p.x = p.x0 = e.clientX; };
   p.c.onpointermove = e => {
     hover = placing ? cellAt(p, e) : null;
     if (p.x != null && Math.abs(e.clientX - p.x0) > 5) p.turned = true;
-    if (p.turned) angle -= (e.clientX - p.x) * .006;
+    if (p.turned && !p.flat) angle -= (e.clientX - p.x) * .006;
     if (p.x != null) p.x = e.clientX;
   };
   p.c.onpointerup = e => {
@@ -289,7 +290,7 @@ function onstate() {
   for (const [key, items] of Object.entries(HELP))
     $("#d-" + key).innerHTML = Object.entries(items).map(([v, [name, text]]) => `<dt class="${String(state[key]) === v ? "on" : ""}">${name}</dt><dd>${text}</dd>`).join("");
   panes.forEach(p => {
-    p.c.width = p.c.width; p.q(".time").textContent = "0"; p.q(".verdict").textContent = "ticks"; p.el.classList.remove("lost");
+    for (const { c } of p.views) c.width = c.width; p.q(".time").textContent = "0"; p.q(".verdict").textContent = "ticks"; p.el.classList.remove("lost");
   });
 }
 function onfail(m) { $("#now").textContent = m; }
@@ -299,7 +300,7 @@ function cellAt(p, e) {
   if (!run || !p.ground) return null;
   const box = p.c.getBoundingClientRect(), k = p.c.width / box.width, { cx, cy, s, tilt, n } = p.ground;
   const u = ((e.clientX - box.left) * k - cx) / s, v = ((e.clientY - box.top) * k - cy) / s / tilt;
-  const ca = Math.cos(angle), sa = Math.sin(angle), cell = [Math.floor(u * ca + v * sa + n / 2), Math.floor(v * ca - u * sa + n / 2)];
+  const turn = p.flat ? 0 : angle, ca = Math.cos(turn), sa = Math.sin(turn), cell = [Math.floor(u * ca + v * sa + n / 2), Math.floor(v * ca - u * sa + n / 2)];
   const walls = run.setup.wallset ??= new Set(run.setup.walls.map(String));
   return cell.every(q => q >= 0 && q < n) && !walls.has(String(cell)) ? cell : null;
 }
@@ -318,11 +319,21 @@ function poly(g, pts, fill) {
 
 function render(t) {
   if (CALM) t = 2;
-  const ca = Math.cos(angle), sa = Math.sin(angle);
   panes.forEach((p, i) => {
-    const v = view(i), [g, w, h] = fit(p.c), n = v.setup.size, tilt = .6, up = .8;
+    const v = view(i);
+    for (const one of p.views) draw(one, v, t);
+    p.q(".time").textContent = v.time;
+    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
+    p.el.classList.toggle("lost", v.never);
+  });
+}
+
+// One swarm on one canvas: from straight above when p.flat, else as a model that can be turned.
+function draw(p, v, t) {
+    const flat = p.flat, ca = Math.cos(flat ? 0 : angle), sa = Math.sin(flat ? 0 : angle);
+    const [g, w, h] = fit(p.c), n = v.setup.size, tilt = flat ? 1 : .6, up = flat ? 0 : .8;
     // Sized for the widest angle, so turning the model never makes it grow or shrink.
-    const span = n * Math.SQRT2, s = Math.min(w * .99 / span, h * .97 / (span * tilt + 7)), cx = w / 2, cy = h / 2 + s * 1.6;
+    const span = n * Math.SQRT2, s = flat ? Math.min(w, h) / n : Math.min(w * .99 / span, h * .97 / (span * tilt + 7)), cx = w / 2, cy = h / 2 + (flat ? 0 : s * 1.6);
     const at = (x, y, z = 0) => { const a = x - n / 2, b = y - n / 2; return [cx + (a * ca - b * sa) * s, cy + (a * sa + b * ca) * tilt * s - z * up * s]; };
     const depth = (x, y) => (x - n / 2) * sa + (y - n / 2) * ca;
     const faces = [[[0, 0], [1, 0], -ca], [[1, 0], [1, 1], sa], [[1, 1], [0, 1], ca], [[0, 1], [0, 0], -sa]];
@@ -362,27 +373,29 @@ function render(t) {
       g.strokeStyle = local ? `rgba(${v.bad.has(a) || v.bad.has(b) ? look.bad : tone(a)},.9)` : v.bad.has(a) || v.bad.has(b) ? `rgba(${look.bad},.4)` : look.link;
       g.beginPath(); g.moveTo(...at(...feet[a], .1)); g.lineTo(...at(...feet[b], .1)); g.stroke();
     }
+    const [gx, gy] = [v.setup.source[0] + .5, v.setup.source[1] + .5];
+    if (flat) { g.fillStyle = look.real; g.beginPath(); g.arc(...at(gx, gy), s * 1.7, 0, 7); g.fill(); }
     if (v.decoy) {
       g.strokeStyle = `rgb(${look.bad})`; g.lineWidth = s * .32; g.beginPath();
       for (let q = 0; q <= 40; q++) { const a = q / 20 * Math.PI; g.lineTo(...at(v.decoy[0] + .5 + Math.cos(a) * 2.8, v.decoy[1] + .5 + Math.sin(a) * 2.8)); }
       g.stroke();
     }
     const things = v.setup.walls.map(([x, y]) => [depth(x + .5, y + .5), () => box(x, y, 1, 0, 1.1, look.wall, look.roof)]);
-    feet.forEach(([x, y], a) => things.push([depth(x, y) + .2, () => {
+    feet.forEach(([x, y], a) => things.push([flat ? 1e3 : depth(x, y) + .2, () => {
       const [px, py] = at(x, y), bad = v.bad.has(a), r = s * .62, H = s * 2;
       g.fillStyle = "rgba(43,42,39,.25)"; g.beginPath(); g.ellipse(px, py, r * 1.3, r * .8, 0, 0, 7); g.fill();
       g.fillStyle = bad ? "#d3342b" : v.fooled.has(a) ? look.fooled : look.robot; g.strokeStyle = look.edge; g.lineWidth = s * .09;
+      if (flat) { g.beginPath(); if (bad) g.rect(px - r, py - r, r * 2, r * 2); else g.arc(px, py, r * 1.1, 0, 7); g.fill(); g.stroke(); return; }
       g.beginPath(); g.moveTo(px - r, py); g.lineTo(px - r * .5, py - H); g.lineTo(px + r * .5, py - H); g.lineTo(px + r, py); g.quadraticCurveTo(px, py + r * .8, px - r, py); g.fill(); g.stroke();
       g.beginPath(); if (bad) g.rect(px - r * .9, py - H - r * 1.2, r * 1.8, r * 1.8); else g.arc(px, py - H - r * .2, r * .95, 0, 7); g.fill(); g.stroke();
     }]));
     things.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
-    const [gx, gy] = [v.setup.source[0] + .5, v.setup.source[1] + .5];
-    for (let q = 0; q < 9; q++) {
+    if (!flat) for (let q = 0; q < 9; q++) {
       const u = (t * .16 + q / 9) % 1, [x, y] = at(gx, gy, 1 + u * 6);
       g.fillStyle = `rgba(${look.gas},${.34 * (1 - u)})`; g.beginPath(); g.arc(x + Math.sin(q * 3 + t * .8) * s * u * 1.6, y, s * (.5 + u * 1.7), 0, 7); g.fill();
     }
     const tag = (cell, text, col) => {
-      const [x, y] = at(cell[0] + .5, cell[1] + .5, 6), f = Math.max(s * 1.9, 17 * w / p.c.clientWidth);
+      const [x, top] = at(cell[0] + .5, cell[1] + .5, 6), y = flat ? top + (cell[1] < 6 ? 3.4 : -3.4) * s : top, f = Math.max(s * 1.9, 17 * w / p.c.clientWidth);
       g.font = `${f}px "Gill Sans MT", "Trebuchet MS", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = f * .32; g.strokeStyle = look.page;
       const half = g.measureText(text).width / 2 + 5, tx = Math.max(half, Math.min(w - half, x)), ty = Math.max(f * .7, y);
       g.strokeText(text, tx, ty); g.fillStyle = col; g.fillText(text, tx, ty);
@@ -393,10 +406,6 @@ function render(t) {
     }
     tag(v.setup.source, "real leak", look.real);
     if (v.decoy) tag(v.decoy, "false leak", look.lie);
-    p.q(".time").textContent = v.time;
-    p.q(".verdict").textContent = v.done ? "ticks to gather" : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} at the leak` + (run.fast ? " (×4)" : "");
-    p.el.classList.toggle("lost", v.never);
-  });
 }
 </script>
 </body>

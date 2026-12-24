@@ -23,11 +23,12 @@ python start.py                             # opens http://127.0.0.1:8765/
 
 The healthy swarm runs on the left. The same swarm, on the same map, with the fault
 you picked runs on the right. Both wait until you click a map to place the leak, or press
-**Start**. The panel has two choices, and its **?** button explains each option:
+**Start**. The panel has these choices, and its **?** button explains each option:
 
 | Choice | Options |
 |---|---|
-| What goes wrong | 1 to 3 liars, 3 crashes, 3 bad sensors, lost messages, late messages |
+| What goes wrong | liars, crashes, bad sensors, lost messages, late messages |
+| How many robots | 3 to 30 in total, and how many of them fail |
 | Who hears a robot | everyone, nearby with claims passed on, nearby only, nobody |
 
 In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
@@ -35,7 +36,8 @@ and a shared colour marks robots that pass messages on to each other. Each swarm
 drawn twice: from above, and as a 3D model that turns when dragged.
 When every working robot stands at the false leak, that run ends as fooled, and a button
 replays the map with robots that check claims for themselves.
-The page draws only what the real simulation streamed to it, at the setting the paper measures.
+The page draws only what the real simulation streamed to it. It opens at the setting the paper
+measures, 12 robots with 3 failing; other numbers are for exploring and are not in the table below.
 
 ## The result
 

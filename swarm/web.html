@@ -5,46 +5,63 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What breaks a swarm?</title>
 <style>
-:root { --ink: #2b2a27; --soft: #6d695f; --line: #dcd7ca; --bad: #d3342b; --robot: #2f6fd0; --fooled: #f2a516; --leak: #18703c;
-  --page: #f5f4f0; --card: #fff; --hover: #f0ede4; --alert: #d3342b; }
+:root { --head: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --ink: #2b2a27; --soft: #6d695f; --line: #dcd7ca; --bad: #d3342b; --robot: #2f6fd0; --fooled: #f2a516; --leak: #18703c;
+  --page: #f5f4f0; --card: #fff; --hover: #f0ede4; --alert: #d3342b; --edge: #b9b3a4; }
 .dark { color-scheme: dark; --ink: #ece8de; --soft: #aaa598; --line: #45433d; --robot: #6ea8ff; --fooled: #ffc04a; --leak: #23854a;
-  --page: #1c1d1b; --card: #262724; --hover: #34352f; --alert: #ff7a6e; }
+  --page: #1c1d1b; --card: #262724; --hover: #34352f; --alert: #ff7a6e; --edge: #5f5c53; }
 * { box-sizing: border-box; margin: 0; }
 body { font: 19px/1.3 "Gill Sans MT", "Gill Sans", "Trebuchet MS", sans-serif; color: var(--ink); background: var(--page);
   min-height: 100vh; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 3px solid var(--robot); outline-offset: 1px; }
-#panel { background: var(--card); border-right: 1px solid var(--line); padding: 24px 20px; display: flex; flex-direction: column; gap: 22px; }
-#panel h1 { font-size: 30px; line-height: 1.05; font-weight: 400; }
-#panel h2 { font-size: 17px; font-weight: 400; color: var(--soft); margin-bottom: 6px; }
-#panel button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 5px; }
-#panel select { font: inherit; width: 100%; padding: 9px 10px; border: 0; border-radius: 5px; background: var(--ink); color: var(--card); cursor: pointer; }
-#panel .faults select { background: var(--bad); color: #fff; }
+#panel { background: var(--card); border-right: 1px solid var(--line); padding: 20px 24px 24px; display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+#ask { width: 34px; height: 34px; border: 1px solid var(--edge); border-radius: 50%; font: 700 18px/1 var(--head); }
+#ask:hover { background: var(--hover); }
+#theme { position: relative; width: 64px; height: 34px; border: 1px solid var(--edge); border-radius: 17px; background: var(--page); display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+#theme::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); transition: transform .18s ease-out; }
+#theme[aria-checked=true]::before { transform: translateX(30px); }
+#theme svg { width: 16px; height: 16px; position: relative; fill: none; stroke: var(--soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#theme[aria-checked=false] svg:first-child, #theme[aria-checked=true] svg:last-child { stroke: var(--card); }
+#panel h1 { font: 400 34px/1.08 var(--head); margin-bottom: 26px; }
+.group { border-top: 1px solid var(--line); padding: 18px 0 22px; }
+.group h2 { font: 700 21px/1.2 var(--head); margin-bottom: 12px; }
+#panel select { font: inherit; width: 100%; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--page); color: var(--ink); cursor: pointer; }
+#panel select:hover { border-color: var(--ink); }
 #panel select option { background: var(--card); color: var(--ink); }
 /* The page draws this list itself, so each option can have a tip. Other browsers keep their own list. */
 @supports (appearance: base-select) {
   #panel select, #panel select::picker(select) { appearance: base-select; }
   #panel select { display: flex; justify-content: space-between; align-items: center; }
-  #panel select::picker(select) { background: var(--card); color: var(--ink); border: 1px solid var(--soft); border-radius: 5px; padding: 4px; margin-top: 4px; }
-  #panel select option { padding: 8px 10px; border-radius: 4px; }
-  #panel select option:hover, #panel select option:focus { background: var(--hover); }
+  #panel select::picker-icon { content: ""; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+  #panel select::picker(select) { background: var(--card); color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; padding: 5px; margin-top: 5px; box-shadow: 0 10px 26px rgba(0, 0, 0, .28); }
+  #panel select option { padding: 9px 10px; border-radius: 4px; }
+  #panel select option:hover, #panel select option:focus-visible { background: var(--hover); }
+  #panel select option:checked { font-weight: 700; }
 }
+#count { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; white-space: nowrap; }
+#count[hidden] { display: none; }
+#count div { display: flex; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; }
+#count button { width: 42px; padding: 6px 0; }
+#count button + button { border-left: 1px solid var(--edge); }
+#count button:hover { background: var(--hover); }
+#count button[aria-pressed=true] { background: var(--bad); color: #fff; }
+#count button:focus-visible { outline-offset: -3px; }
+.pick { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 0; text-align: left; color: var(--soft); }
+.pick::before { content: ""; box-sizing: border-box; width: 16px; height: 16px; flex: none; border: 1.5px solid var(--soft); border-radius: 50%; }
+.pick:hover, .pick[aria-pressed=true] { color: var(--ink); }
+.pick[aria-pressed=true]::before { border: 5px solid var(--ink); }
+.go { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin-top: auto; }
+.go button { padding: 10px 6px; border: 1px solid var(--edge); border-radius: 6px; }
+.go button:hover { background: var(--hover); }
+#move { grid-column: 1 / -1; }
+#move.start { background: var(--leak); border-color: var(--leak); color: #fff; }
+#move.start:hover { filter: brightness(1.12); }
 #tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: 270px; padding: 9px 13px; border: 1px solid var(--soft); border-radius: 6px; background: var(--card); color: var(--ink); font-size: 17px; pointer-events: none; }
-#panel button:hover { background: var(--hover); }
-#panel button[aria-pressed=true] { background: var(--ink); color: var(--card); }
-#panel .faults button[aria-pressed=true] { background: var(--bad); }
-#panel .row { display: flex; gap: 6px; white-space: nowrap; padding: 10px 0 0; align-items: center; color: var(--soft); }
-#panel .row button { width: 40px; text-align: center; padding: 5px 0; border: 1px solid var(--line); color: var(--ink); }
-#panel .row button[aria-pressed=true] { color: #fff; }
-#panel .row[hidden] { display: none; }
-.go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
-#panel #move, #panel #theme { grid-column: 1 / -1; }
-#panel #move.start { background: var(--leak); border-color: var(--leak); color: #fff; }
-#panel .go button, #panel #ask { border: 1px solid var(--ink); text-align: center; }
 main { display: grid; grid-template-rows: auto auto auto; align-content: center; gap: 10px 30px; grid-template-columns: 1fr 1fr; padding: 18px 34px; max-width: 1640px; width: 100%; margin: 0 auto; }
 #now { grid-column: 1 / -1; text-align: center; font-size: 27px; min-height: 2.6em; display: grid; place-content: center; }
 section { display: grid; justify-items: center; min-width: 0; }
-section h2 { font-size: 30px; font-weight: 400; }
+section h2 { font: 400 32px/1.2 var(--head); }
 canvas { width: 100%; aspect-ratio: 1.42; max-height: calc(100vh - 340px); display: block; cursor: grab; touch-action: none; }
 canvas:active { cursor: grabbing; }
 .placing canvas { cursor: crosshair; }
@@ -53,30 +70,36 @@ canvas:active { cursor: grabbing; }
 .lost b, .lost .verdict { color: var(--alert); }
 dialog { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
 dialog::backdrop { background: rgba(43, 42, 39, .45); }
-dialog h2 { font-size: 30px; font-weight: 400; margin-bottom: 4px; }
+dialog h2 { font: 400 32px/1.2 var(--head); margin-bottom: 4px; }
 dialog .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 48px; margin-top: 20px; }
-dialog h3 { font-size: 21px; font-weight: 400; color: var(--soft); border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; }
+dialog h3 { font: 700 21px/1.2 var(--head); border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; }
 dialog dt { font-size: 20px; margin-top: 9px; } dialog dd { margin: 0; color: var(--soft); font-size: 18px; }
 dialog dt.on { color: var(--alert); }
 dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; } dialog svg { width: 24px; height: 32px; flex: none; }
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
-@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px; gap: 12px; } #panel h1 { font-size: 25px; } #panel h2 { font-size: 15px; margin-bottom: 2px; } #panel button { padding: 5px 10px; } #panel select { padding: 6px 8px; } #now { font-size: 21px; } section h2 { font-size: 23px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
+@media (max-width: 1500px) { body { font-size: 16px; grid-template-columns: 236px minmax(0, 1fr); } #panel { padding: 14px 18px 18px; } .bar { margin-bottom: 16px; } #panel h1 { font-size: 27px; margin-bottom: 16px; } .group { padding: 13px 0 15px; } .group h2 { font-size: 18px; margin-bottom: 9px; } #panel select { padding: 7px 10px; } #count button { width: 34px; padding: 4px 0; } .pick { padding: 5px 0; } .go button { padding: 7px 4px; } #now { font-size: 21px; } section h2 { font-size: 25px; } .score { min-height: 84px; } .score b { font-size: 54px; } canvas { max-height: calc(100vh - 290px); } main { padding: 8px 18px; gap: 4px 14px; } }
 @media (max-width: 900px) { body, main, dialog .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <div id="panel">
+  <div class="bar">
+    <button id="ask" aria-label="What do these mean" data-tip="Explains every option and what the shapes on the map mean.">?</button>
+    <button id="theme" role="switch" aria-label="Dark mode" data-tip="Switches between light and dark.">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+    </button>
+  </div>
   <h1>What breaks a swarm?</h1>
-  <button id="ask" data-tip="Explains every option and what the shapes on the map mean.">? &nbsp;What do these mean</button>
-  <div class="faults"><h2><label for="failure">What goes wrong</label></h2>
+  <div class="group"><h2><label for="failure">What goes wrong</label></h2>
     <select id="failure"></select>
-    <div class="row" id="count" role="group" aria-label="How many liars">How many <button data-set="n_faulty:1" data-tip="1 robot lies.">1</button><button data-set="n_faulty:2" data-tip="2 robots tell the same lie.">2</button><button data-set="n_faulty:3" data-tip="3 robots tell the same lie.">3</button></div></div>
-  <div><h2><label for="comm">Who hears a robot</label></h2>
+    <div id="count" role="group" aria-label="How many liars">How many <div><button data-set="n_faulty:1" data-tip="1 robot lies.">1</button><button data-set="n_faulty:2" data-tip="2 robots tell the same lie.">2</button><button data-set="n_faulty:3" data-tip="3 robots tell the same lie.">3</button></div></div></div>
+  <div class="group"><h2><label for="comm">Who hears a robot</label></h2>
     <select id="comm"></select></div>
-  <div role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
-    <button data-set="verify_claims:false">Everything they hear</button>
-    <button data-set="verify_claims:true">Their own check first</button></div>
-  <div class="go"><button id="move"></button><button id="replay" data-tip="Plays the same run again from the start.">Replay</button><button id="next" data-tip="New walls, new robot places and a new leak.">New map</button><button id="theme" data-tip="Changes the page colours."></button></div>
+  <div class="group" role="group" aria-labelledby="g3"><h2 id="g3">What robots believe</h2>
+    <button class="pick" data-set="verify_claims:false">Everything they hear</button>
+    <button class="pick" data-set="verify_claims:true">Their own check first</button></div>
+  <div class="go"><button id="move"></button><button id="replay" data-tip="Plays the same run again from the start.">Replay</button><button id="next" data-tip="New walls, new robot places and a new leak.">Random map</button></div>
 </div>
 <main>
   <p id="now" aria-live="polite"></p>
@@ -136,7 +159,7 @@ $("#move").onclick = () => { placing = !placing; hover = null; if (run) run.cloc
 function dress(dark) {
   look = dark ? LOOK.dark : LOOK.light;
   document.documentElement.classList.toggle("dark", dark);
-  $("#theme").textContent = dark ? "Light mode" : "Dark mode";
+  $("#theme").setAttribute("aria-checked", dark);
 }
 dress(localStorage.getItem("theme") !== "light");
 $("#theme").onclick = () => { const dark = look === LOOK.light; localStorage.setItem("theme", dark ? "dark" : "light"); dress(dark); };

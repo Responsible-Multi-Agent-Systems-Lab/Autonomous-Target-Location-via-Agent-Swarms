@@ -1,23 +1,14 @@
-# Who Can Hear the Liar?
+# What Breaks a Swarm?
 
-**An interactive testbed for communication faults in multi-agent source search.**
-AAMAS 2027 Demonstration Track · [paper (PDF)](paper/who-can-hear-the-liar.pdf) · BITS Pilani, Hyderabad Campus
+**A live demo and testbed for failures in multi-agent search.**
+AAMAS 2027 Demonstration Track · BITS Pilani, Hyderabad Campus
 
-A swarm of agents searches a walled grid for a hidden source, such as a fire or a
-gas leak. Each agent has only noisy readings of the cells it can touch, plus what
-its peers tell it. Talking makes the swarm faster. It also gives one faulty agent a
-route into every other agent's beliefs.
+Twelve simple agents search a walled grid for a gas leak. Each one senses only the
+cells beside it and tells the others what it finds. There is no central controller.
+Then three of them fail. Does the swarm still gather at the leak, and how much longer
+does it take?
 
-The testbed shows that trade-off on one map, live, and then measures it over many.
-Visitors pick one of four communication topologies, inject one of five faults, and
-watch all four topologies search **the same map** side by side. A headless runner
-turns the same setting into paired statistics over seeds.
-
-![Live view: four topologies on seed 3 while three agents lie](docs/live_view.png)
-
-*Scenario 2, "Who can hear the liar?": three agents (red) broadcast every reading
-tripled. Pink rings mark agents lured to a false peak. The blackboard (A) has
-already gathered at the source; gossip (C) is still carrying the lie.*
+![A healthy swarm beside the same swarm with three liars](docs/live_view.png)
 
 ## Run the demo
 
@@ -27,83 +18,58 @@ Python 3.11+. Dependencies are `numpy` and `matplotlib` only. No network is need
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"      # on Linux or macOS: .venv/bin/pip
 
-python start.py --seed 3                    # opens the live view at http://127.0.0.1:8765/
+python start.py                             # opens http://127.0.0.1:8765/
 ```
 
-`start.py` relaunches itself under `.venv`, so it works from any Python. Every
-flag of `python -m swarm.web --help` passes through it.
+The healthy swarm runs on the left. The same swarm, on the same map, with the fault
+you picked runs on the right. The page has three choices:
 
-### The five scenarios
-
-The bar at the top of the page runs the demonstration as a guided tour. Each
-scenario sets every control, shows a caption that says what to watch, and uses the
-paper's setting (40x40 grid, 12 agents, radius 8, seed 3), so the live map matches
-the evidence panel.
-
-| Key | Scenario | What the visitor does |
-|---|---|---|
-| `1` | **Does talking help?** | Watches all four topologies search the same map with no fault. |
-| `2` | **Who can hear the liar?** | Three agents lie. Counts the pink rings per topology. |
-| `3` | **Range is everything** | Radio range cut to 4. Drags the radius slider to 16 and watches gossip recover. |
-| `4` | **From picture to evidence** | Compares one live run against the 20-seed result for the same fault. |
-| `5` | **Spot the liar** | One hidden liar in a gossip swarm, on a fresh random map. Clicks the suspect. |
-
-The page keeps a running score of visitor guesses in Spot the liar in the browser.
-
-Open a scenario directly with a hash, for a booth laptop: `http://127.0.0.1:8765/#2`.
-
-| Key | Action |
+| Choice | Options |
 |---|---|
-| `1`-`5` | start a scenario |
-| `space` | pause or resume |
-| `s` | step one tick |
-| `r` | restart with new start cells |
-| `p` | presenter mode: hide the control panel, larger type |
-| `f` | full screen |
+| What goes wrong | 3 robots crash, 3 bad sensors, 3 liars, half the messages lost |
+| Who hears an agent | everyone, nearby with claims passed on, nearby only |
+| Do agents trust what they hear | always, or not about cells they checked themselves |
 
-The left panel controls every input of a run: topology, comparison, fault and its
-severity, number of faulty agents, fault onset, agent count, radio radius, energy
-costs, spawn placement and exploration strategy. Drag the star to move the source.
-Pick "click map to place" to spawn the swarm around a clicked cell.
-
-The Python server runs the real simulation and streams each tick to the page as
-one JSON line. The page draws only ticks it received. Movement between two ticks
-is interpolated for display; the simulation has already decided both endpoints.
+**New map** draws another map. **Replay** shows the same run again. The bars under the
+maps show the measured result over 100 maps for the current choice. The page draws only
+what the real simulation streamed to it, at the setting the paper measures.
 
 ## The result
 
-Convergence over 20 paired seeds, % (median ticks among converged runs).
-40x40 grid, 12 agents of which 3 faulty, radio radius 8, 600-tick cap.
+How often the swarm gathers at the leak within 600 ticks, in % of 100 maps, with the
+median ticks in brackets. 40x40 grid, 12 agents, radio radius 8. A dash in brackets means
+the median run never gathered.
 
-| Fault | `none` | `A` blackboard | `B` local, own readings | `C` gossip |
+| | no messages | `A` everyone hears | `B` nearby, own readings | `C` nearby, passed on |
 |---|---|---|---|---|
-| control | 30 (535) | **100 (94)** | 60 (427) | 65 (348) |
-| silent | 15 (501) | **100 (98)** | 50 (414) | 50 (388) |
-| biased | 5 (368) | **100 (89)** | 40 (419) | 40 (289) |
-| byzantine | 30 (535) | **100 (86)** | 55 (407) | 60 (305) |
-| stale | 30 (535) | **100 (98)** | 50 (421) | 50 (289) |
-| lossy | 30 (535) | **100 (94)** | 50 (410) | 55 (365) |
+| healthy | 21 (-) | **98 (93)** | 56 (565) | 57 (556) |
+| 3 crash | 17 (-) | 98 (101) | 52 (598) | 55 (574) |
+| 3 bad sensors | 8 (-) | 98 (90) | 45 (-) | 46 (-) |
+| messages 5 ticks late | 21 (-) | 98 (97) | 56 (567) | 56 (555) |
+| half the messages lost | 21 (-) | 98 (94) | 56 (565) | 56 (551) |
+| **1 liar** | | **5 (-)** | **30 (-)** | **1 (-)** |
+| **3 liars** | 21 (-) | **4 (-)** | **5 (-)** | **0 (-)** |
+| 1 liar, agents check claims | | 100 (227) | 59 (457) | 57 (476) |
+| 3 liars, agents check claims | 21 (-) | 100 (234) | 60 (505) | 53 (520) |
 
-- The blackboard converges on every seed under every fault, at about 1.5 times the
-  energy of `B`. Once one agent stands on the source, every agent hears it the
-  next tick.
-- The radio-range topologies reach 40-65%. Range decides whether they work at all:
-  with no fault, radius 16 lifts gossip from 65% to 90% and `B` only from 60% to
-  65%. Radius 4 drops both to 45%.
-- Message faults leave `none` identical to its control, as they must.
+- **Agents that stop working barely matter. Agents that lie destroy the swarm.** One liar
+  in twelve is enough, and a swarm that never talks then does better than one that does.
+- **Passing claims on is what spreads the lie.** With one liar, `B` keeps about half of its
+  success and `C` keeps almost none.
+- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on every
+  map again, but takes 105 ticks longer on the typical map (95% interval 73 to 149).
 
-The raw rows are in [`paper/data/`](paper/data/). To reproduce them:
+That an unchecked lie attracts agents follows from the movement rule. What is measured
+here is the size of the damage, how few liars it takes, and the price of recovering. The
+check works because the liars keep to one false place; a liar that keeps moving the lie is
+not tested.
+
+To reproduce every number (raw rows are in [`paper/data/`](paper/data/)):
 
 ```bash
-.venv/Scripts/python -m swarm.sweep --grid 40 --agents 12 --n-faulty 3 --comm-radius 8 \
-    --ticks 600 --seeds 20 --jobs 8 --out paper/data/sweep_40x40_12a
-.venv/Scripts/python -m swarm.sweep --grid 40 --agents 12 --n-faulty 3 --ticks 600 --seeds 20 --jobs 8 \
-    --comm B C --failure none byzantine --comm-radius 16 --out paper/data/radius_16
+bash paper/run_experiments.sh 100 4         # maps, worker processes
+python paper/stats.py paper/data            # paired changes with 95% intervals
 ```
-
-Use `--comm-radius 4 --out paper/data/radius_4` for the short-range run. The
-sweep is deterministic: seed 1 of the first command reproduces the committed rows
-exactly.
 
 ## How it works
 
@@ -142,9 +108,14 @@ score(n) =  w  * momentum(n)                  # continuing the previous directio
 Below `signal_threshold` (three noise standard deviations) an agent has no
 gradient to follow, so it explores (`bfs`, `dfs`, `least`, `levy` or `random`)
 until it reads signal itself or hears a claim of at least `found_fraction` of
-`t_max`, meaning a peer is standing on the source. Measuring a cell overrules
-hearsay about it, **downward included**; without that, one lucky noisy reading
-becomes permanent swarm dogma.
+`t_max`, meaning a peer is standing on the source. Measuring a cell corrects the
+agent's own belief about it, **downward included**.
+
+By default an agent believes the next claim it hears about that cell all the same, so a
+liar that repeats itself wins. With `--verify-claims` an agent ignores claims about cells
+it has measured. This is a separate experimental condition, not part of the baseline. It
+also changes paths in fault-free runs, because honest claims about checked cells are
+ignored too.
 
 ### Four communication topologies
 
@@ -166,28 +137,30 @@ can be attributed to a stage.
 |---|---|---|
 | `silent` | all | faulty agents crash at onset |
 | `biased` | sense | faulty agents read every cell +30 |
-| `byzantine` | communicate | faulty agents broadcast readings x1.5 |
+| `byzantine` | communicate | faulty agents claim to stand on the source, at one false cell at least half the map's longest walk from it; they relay nothing else |
 | `stale` | communicate | every message arrives 5 ticks late |
 | `lossy` | communicate | every message is dropped with probability 0.5 |
 
-Count, severity and onset are adjustable in the live view and on the command line.
+Count, severity and onset are adjustable on the command line.
 
 ### Metrics
 
 - **converged**: 80% of *active* agents within `arrival_radius` of the source. A
   crashed agent cannot arrive, so it is not counted against the swarm.
+- **median ticks**: median time to gather over *all* runs. Runs that never gather count
+  as longer than the cap, so the median is blank when at least half of them fail.
 - `n_arrived`, `belief_error` (distance from the swarm's strongest claim to the
-  source), `misled_agents`, `cells_explored`, `energy_used`.
-- **lured** (live view only): agents whose best belief overstates the true field by
-  at least `signal_threshold`, at a cell away from the source. A noise peak or a
-  lie, never honest progress up the gradient.
+  source) and `misled_agents` (agents whose best belief is not at the source, whether
+  they were lied to or have found nothing yet) cover active agents only. `cells_explored` and
+  `energy_used` cover all agents.
 
 Energy is measured only. It never stops an agent: each step costs `--move-cost`,
 and each transmission costs the sender `--message-cost` per listener in range,
 even when the message is lost.
 
 **Conditions are compared paired by seed.** A seed fixes the walls, the source,
-the start cells, every agent's random stream and which agents are faulty.
+the start cells, which agents are faulty, and a separate noise and movement stream
+for each agent, so a fault in one agent cannot change what another one senses.
 Comparing across seeds measures the map, not the condition.
 
 ## Layout
@@ -201,11 +174,11 @@ swarm/
   simulation.py   the tick, the four topologies, the metrics
   sweep.py        headless experiment runner -> CSV
   web.py          live view server: runs the simulation, streams each tick
-  web.html        live view page: maps, scenarios, games, evidence, charts
-  visualize.py    GIF export (--save)
+  web.html        live view page: two maps, three choices, measured bars
+  visualize.py    older matplotlib viewer and GIF export (--save)
 start.py          launches the live view under the project venv
-tests/            80 tests (pytest)
-paper/            AAMAS 2027 demo paper: LaTeX source, figure, data behind its table
+tests/            pytest suite
+paper/            AAMAS 2027 demo paper: LaTeX source, figure, experiment script and data
 slides/           presentation deck
 progress/         earlier write-up and figures (numbers predate the current code)
 results/          earlier sweep output
@@ -216,15 +189,16 @@ docs/             literature tables, proposal, original design plan
 .venv/Scripts/python -m pytest -q
 ```
 
-The paper builds with `latexmk -pdf who-can-hear-the-liar.tex` inside `paper/` (ACM `aamas` class,
+`paper/who-can-hear-the-liar.tex`, `paper/data/sweep_40x40_12a` and `paper/data/radius_*` are an
+earlier draft and its data, from before the liar was redefined; do not quote them. The draft
+builds with `latexmk -pdf who-can-hear-the-liar.tex` inside `paper/` (ACM `aamas` class,
 included).
 
 ## Earlier results
 
-`progress/` and `results/` record an earlier study in which every agent started on
-one shared cell. Its headline, that relay topologies collapse under delayed
-messages, does **not** hold under the current code: in the table above, `A`
-converges on every seed under `stale`. Quote the table above, not `progress/`.
+`progress/` and `results/` record an earlier study with a different start layout, agent
+rule and lying fault. Its numbers do not hold under the current code. Quote the table
+above, not those folders.
 
 ## Authors
 

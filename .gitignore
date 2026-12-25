@@ -9,6 +9,7 @@ __pycache__/
 build/
 dist/
 metrics*.csv
+out/
 
 # Claude / personal
 

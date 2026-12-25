@@ -1,227 +1,303 @@
-# What Breaks a Swarm?
+<h1 align="center">What Breaks a Swarm?</h1>
 
-**A live demo and testbed for failures in multi-agent search.**
-AAMAS 2027 Demonstration Track · BITS Pilani, Hyderabad Campus
+<p align="center">
+  <strong>A live demo and testbed for failures in multi-agent search.</strong><br>
+  <sub>Failures in Search and Rescue · AAMAS 2027 Demonstration Track · BITS Pilani, Hyderabad Campus</sub>
+</p>
 
-Twelve simple agents search a walled grid for a gas leak. Each one senses only the
-cells beside it and tells the others what it finds. There is no central controller.
-Then three of them fail. Does the swarm still gather at the leak, and how much longer
-does it take?
+<p align="center">
+  <img src="docs/demo.gif" alt="Two swarms search the same map. The healthy one gathers at the gas leak. The one with three liars gathers at a false leak, then finds the real one once its robots check claims for themselves." width="820">
+</p>
 
-![A healthy swarm beside the same swarm with three liars](docs/live_view.png)
+<p align="center">
+  <sub>Twelve robots look for a gas leak. On the right, three of them lie about where it is, and the
+  others (orange) believe them.<br>Then the same map runs again with robots that double-check.
+  Every frame is drawn from the real simulation.</sub>
+</p>
 
-## Run the demo
+<p align="center">
+  <a href="#install-and-run">Install</a> ·
+  <a href="#using-the-demo">Using the demo</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#reproduce-the-results">Reproduce</a> ·
+  <a href="#repository-layout">Layout</a>
+</p>
 
-Python 3.11+. Dependencies are `numpy` and `matplotlib` only. No network is needed.
+<p align="center">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
+  <img alt="116 tests" src="https://img.shields.io/badge/tests-116-brightgreen">
+  <img alt="Works offline" src="https://img.shields.io/badge/network-not%20needed-lightgrey">
+</p>
+
+---
+
+Robot teams find hazards faster when they share what they sense. The same messages can carry
+one robot's mistake, or its lie, to every other robot. This testbed shows which failures a team
+survives and which ones stop it.
+
+- **See it.** A healthy swarm and a faulty one search the same map, side by side, in your browser.
+- **Change it.** Choose what goes wrong, how many robots fail, who hears whom, and where the leak is.
+- **Measure it.** The same simulator runs without a display over 100 maps, so no claim rests on one lucky run.
+
+**The main finding:** when every robot hears every other, broken robots only slow the swarm down.
+A single liar in twelve cuts success from 100% to 10% of maps, far below the 51% of robots that never talk.
+
+It is meant for researchers who study robust multi-agent systems, and for teachers and students
+who want to watch these failures happen.
+
+## Install and run
+
+You need Python 3.11 or newer and a web browser. After the install, no network is needed.
 
 ```bash
-python -m venv .venv
-.venv/Scripts/pip install -e ".[dev]"      # on Linux or macOS: .venv/bin/pip
-
-python start.py                             # opens http://127.0.0.1:8765/
+git clone https://github.com/Responsible-Multi-Agent-Systems-Lab/Autonomous-Target-Location-via-Agent-Swarms.git
+cd Autonomous-Target-Location-via-Agent-Swarms
 ```
 
-The healthy swarm runs on the left. The same swarm, on the same map, with the fault
-you picked runs on the right. Both wait until you click a map to place the leak, or press
-**Start**. The panel has these choices, and its **?** button explains each option:
+**With [uv](https://docs.astral.sh/uv/)**, one command installs and starts the demo:
 
-| Choice | Options |
+```bash
+uv run start.py
+```
+
+**With pip, on Windows:**
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -e .
+python start.py
+```
+
+**With pip, on Linux or macOS:**
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e .
+python3 start.py
+```
+
+The demo opens at <http://127.0.0.1:8765/>. Press **Ctrl+C** in the terminal to stop it.
+
+| Option | Effect |
 |---|---|
-| What goes wrong | liars, crashes, bad sensors, lost messages, late messages |
+| `--seed 7` | start on another map (default 3, the map in the animation) |
+| `--port 8800` | use another port, for example when 8765 is taken |
+| `--no-browser` | do not open a browser window |
+
+## Using the demo
+
+![The demo page: control panel on the left, the healthy swarm and the swarm with three liars side by side](docs/live_view.png)
+
+Press **Start**, or click a map to place the leak there. Then try these:
+
+1. **Do liars matter?** Keep *Liars* and press **Start**. The swarm on the right collects at the false leak.
+2. **Do broken robots matter?** Under *What goes wrong*, choose *Crash* or *Lost messages*. The swarm still gathers.
+3. **How few liars does it take?** Go back to *Liars* and drag the slider down to 1.
+4. **Can the swarm recover?** When the swarm is fooled, press **Let robots double-check**. It finds the real leak, but later.
+5. **Who spreads the lie?** Under *Who hears a robot*, compare *Nearby only* with *Nearby, passed on*. Try several maps with **Random map**.
+
+| Control | Choices |
+|---|---|
+| What goes wrong | liars, crash, bad sensors, lost messages, late messages |
 | How many robots | 3 to 30 in total, and how many of them fail |
 | Who hears a robot | everyone, nearby with claims passed on, nearby only, nobody |
 
-In the two nearby modes, rings show how far each robot is heard, lines show who heard whom,
-and a shared colour marks robots that pass messages on to each other. Each swarm is
-drawn twice: from above, and as a 3D model that turns when dragged.
-When every working robot stands at the false leak, that run ends as fooled, and a button
-replays the map with robots that check claims for themselves.
-The page draws only what the real simulation streamed to it. It opens at the setting the paper
-measures, 12 robots with 3 failing; other numbers are for exploring and are not in the table below.
+Blue robots work normally, orange ones believe the lie, and red ones are broken or lying. Drag a
+3D map to turn it. The **?** button explains every option. The page opens at the setting measured
+below, 12 robots with 3 failing; other numbers are for exploring.
 
-## The result
+## Results
 
-How often the swarm gathers at the leak within 600 ticks, in % of 100 maps, with the
-median ticks in brackets. 40x40 grid, 12 agents, radio radius 8. A dash in brackets means
-the median run never gathered.
+How often the swarm gathers at the leak within 600 ticks, in % of 100 maps. In brackets, the
+median number of ticks; a dash means the median run never gathered.
 
-| | no messages | `A` everyone hears | `B` nearby, own readings | `C` nearby, passed on |
+| | Nobody hears (`none`) | Everyone hears (`A`) | Nearby only (`B`) | Nearby, passed on (`C`) |
 |---|---|---|---|---|
-| healthy | 51 (578) | 100 (88) | 72 (334) | 73 (317) |
-| 3 crash | 26 (-) | 100 (110) | 50 (-) | 54 (503) |
-| 3 bad sensors | 51 (585) | 100 (99) | 71 (378) | 74 (325) |
-| messages 5 ticks late | 51 (578) | 100 (92) | 69 (337) | 69 (335) |
-| half the messages lost | 51 (578) | 100 (89) | 71 (356) | 70 (333) |
-| **1 liar** |  | 10 (-) | 43 (-) | 5 (-) |
-| **3 liars** | 51 (578) | 8 (-) | 5 (-) | 0 (-) |
-| 1 liar, agents check claims |  | 99 (211) | 68 (405) | 77 (373) |
-| 3 liars, agents check claims | 51 (578) | 99 (232) | 71 (401) | 76 (358) |
+| healthy | 51 (578) | **100** (88) | 72 (334) | 73 (317) |
+| 3 crash | 26 (-) | **100** (110) | 50 (-) | 54 (503) |
+| 3 bad sensors | 51 (585) | **100** (99) | 71 (378) | 74 (325) |
+| messages 5 ticks late | 51 (578) | **100** (92) | 69 (337) | 69 (335) |
+| half the messages lost | 51 (578) | **100** (89) | 71 (356) | 70 (333) |
+| **1 liar** |  | **10** (-) | 43 (-) | 5 (-) |
+| **3 liars** | 51 (578) | **8** (-) | 5 (-) | 0 (-) |
+| 1 liar, robots check claims |  | **99** (211) | 68 (405) | 77 (373) |
+| 3 liars, robots check claims | 51 (578) | **99** (232) | 71 (401) | 76 (358) |
 
-- **With everyone connected, broken agents only slow the swarm down.** Crashes, bad sensors,
-  late and lost messages all leave `A` at 100%. Three crashes cost a median of 12 ticks.
-- **One liar in twelve destroys it.** `A` falls from 100% to 10%, far below the 51% of a swarm
-  that never talks.
-- **Crashes do hurt a poorly connected swarm.** With three crashes `B`, `C` and swarms that
-  never talk lose 19 to 25 points, because fewer agents are left to find the leak and fewer spares to gather at it.
-- **Passing claims on is what spreads the lie.** With one liar, `B` still gathers on 43% of
-  maps and `C` on 5%.
-- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on 99% of
-  maps again, but takes 136 ticks longer on the typical map (95% interval 92 to 171).
+<sub>40x40 grid, 12 robots, radio radius 8, maps 1 to 100. Gathered means 8 of the 12 robots are at the leak, in every row.</sub>
 
-That an unchecked lie attracts agents follows from the movement rule. What is measured
-here is the size of the damage, how few liars it takes, and the price of recovering. The
-check works because the liars keep to one false place; a liar that keeps moving the lie is
-not tested.
+- **Broken robots only slow a connected swarm down.** Three crashes cost `A` a median of 12 ticks.
+- **Crashes do hurt a poorly connected swarm.** `B`, `C` and `none` lose 19 to 25 points, because
+  fewer robots are left to find the leak and to gather at it.
+- **Passing claims on is what spreads the lie.** `B` and `C` differ only in that. With one liar, `B`
+  gathers on 43% of maps and `C` on 5%.
+- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on 99% of maps
+  again, but takes 136 ticks longer on the typical map (95% interval 92 to 171).
 
-**A faulty swarm can still win on a single map.** Search is partly luck. In `A` it is rare:
-bad sensors and late messages each win on 1 map of 100, by 2 ticks. On 8 maps the route to the
-lie happens to pass the leak, so the swarm finds it early. Read the 100-map numbers, not one map.
+<details>
+<summary><b>What these results do not show</b></summary>
 
-**A sensor that reads too high is not a fault for this swarm.** At +30 an agent reports the
-source from a few cells away and calls the others sooner: the median in `A` drops from 88 to
-81 ticks. The bad sensor above therefore reads 30 too low. The +30 runs are in
-`paper/data/sensor_high/`.
+- That an unchecked lie attracts robots follows from the movement rule. What is measured is the
+  size of the damage, how few liars it takes, and the price of recovering.
+- The check works because the liars keep to one false place. A liar that keeps moving the lie is not tested.
+- The results hold for one grid size, swarm size and radio radius.
+- A faulty swarm can still win on a single map, because search is partly luck. In `A`, bad sensors
+  and late messages each win on 1 map of 100, by 2 ticks. With liars, the route to the lie passes
+  the real leak on 8 maps, so the swarm finds it early. Read the 100-map numbers, not one map.
+- A sensor that reads 30 too *high* is no fault for this swarm. It reports the leak from a few cells
+  away and calls the others sooner: the median in `A` drops from 88 to 81 ticks. The bad sensors
+  above therefore read 30 too low. The other runs are in `paper/data/sensor_high/`.
 
-To reproduce every number (raw rows are in [`paper/data/`](paper/data/)):
-
-```bash
-bash paper/run_experiments.sh 100 4         # maps, worker processes
-                                            # or push a tag exp-<name> to run it on GitHub Actions
-python paper/stats.py paper/data            # paired changes with 95% intervals
-```
+</details>
 
 ## How it works
 
-### The world
+There is no central controller, and no robot is ever told where the leak is. Each robot repeats
+three steps, and each fault corrupts exactly one of them. A crash is the exception: it stops the robot.
 
-`swarm/grid.py` holds walls and 4-connected free space, validated to be fully
-connected, with breadth-first geodesic distance maps cached per cell.
+```mermaid
+flowchart LR
+    S["<b>Sense</b><br/>noisy readings of its own<br/>cell and its neighbours"] --> T["<b>Communicate</b><br/>send and hear claims<br/>about the best cell"] --> M["<b>Move</b><br/>step to the best<br/>neighbouring cell"] --> S
+    F1(["bad sensor"]) -.-> S
+    F2(["liar · late · lost"]) -.-> T
+```
 
-`swarm/field.py` hides a source far from the swarm's start and defines
+The browser and the experiments use the same simulator, so what you see is what is measured.
+
+```mermaid
+flowchart LR
+    SIM["<b>simulation.py</b><br/>grid, field, agents, faults"] --> WEB["<b>web.py</b><br/>streams every tick"] --> PAGE["<b>web.html</b><br/>only draws what arrives"]
+    SIM --> SWEEP["<b>sweep.py</b><br/>100 maps per condition"] --> CSV["<b>paper/data/</b><br/>one row per run"]
+```
+
+**Fair comparison.** A seed fixes the walls, the leak, the start cells, which robots fail, and separate
+random draws for each robot and tick. So a fault cannot change what another robot senses, and
+conditions are always compared on the same map.
+
+<details>
+<summary><b>The world</b></summary>
+
+`grid.py` holds walls and 4-connected free space, checked to be fully connected. `field.py` hides a
+source far from the start and defines
 
 ```
-value(cell) = t_max * exp(-geodesic(cell, source) / decay_rate) + N(0, noise_std²)
+value(cell) = t_max * exp(-distance(cell, source) / decay_rate) + noise
 ```
 
-Distance is **geodesic, not Euclidean**, so a cell just past a wall reads cold.
-Beyond `gradient_fraction` (default 0.1) of the grid's longer side from the source
-the field is pure noise, so far from the source only communication helps.
+The distance is walked around walls, not measured in a straight line, so a cell just behind a wall
+reads cold. Beyond a tenth of the grid's side from the source there is only noise, so far
+from the source only communication helps.
 
-### The agent
+</details>
 
-An agent knows three things: noisy readings of its own cell and its neighbours, its
-own history of those readings, and the messages it receives. **No agent ever reads
-the source position.** The true position is used only by the metrics and the
-drawing.
+<details>
+<summary><b>The agent</b></summary>
 
-Each tick it senses, exchanges claims, then scores every free neighbour and steps
-to the best:
+An agent knows its own noisy readings, its history of those readings, and the messages it
+receives. The true source position is used only by the metrics and the drawing. Each tick it scores every
+free neighbour `n` and steps to the best:
 
 ```
 score(n) =  w  * momentum(n)                  # continuing the previous direction
-         +  c1 * pull_pb * toward_pb(n)       # distance saved toward own best
-         +  c2 * pull_bb * toward_bb(n)       # distance saved toward believed best
+         +  c1 * pull_pb * toward_pb(n)       # distance saved toward its own best reading
+         +  c2 * pull_bb * toward_bb(n)       # distance saved toward the best claim it believes
          +  g  * sensed(n)                    # its own noisy reading of n
 ```
 
-Below `signal_threshold` (three noise standard deviations) an agent has no
-gradient to follow, so it explores (`bfs`, `dfs`, `least`, `levy` or `random`)
-until it reads signal itself or hears a claim of at least `found_fraction` of
-`t_max`, meaning a peer is standing on the source. Measuring a cell corrects the
-agent's own belief about it, **downward included**.
+While its readings stay below three noise standard deviations it explores, until it senses signal or
+hears a claim strong enough to mean that a peer stands on the source. Measuring a cell corrects the
+agent's own belief about it, downward included.
 
-By default an agent believes the next claim it hears about that cell all the same, so a
-liar that repeats itself wins. With `--verify-claims` an agent ignores claims about cells
-it has measured. This is a separate experimental condition, not part of the baseline. It
-also changes paths in fault-free runs, because honest claims about checked cells are
-ignored too.
+By default it still believes the next claim it hears about that cell, so a liar that repeats itself
+wins. With `--verify-claims` it ignores claims about cells it has measured. That is a separate
+condition, not part of the baseline, and it also changes paths in runs without a fault.
 
-### Four communication topologies
+</details>
+
+<details>
+<summary><b>Who hears whom</b></summary>
 
 | Mode | Who hears it | What is said |
 |---|---|---|
-| `none` | nobody | baseline |
-| `A` | everyone | best claim known, **including hearsay** |
-| `B` | within radius and line of sight | **only own measurements** |
-| `C` | within radius and line of sight | best claim known, **including hearsay** |
+| `none` | nobody | nothing |
+| `A` | everyone | best claim known, including hearsay |
+| `B` | robots within the radius and in line of sight | only own measurements |
+| `C` | robots within the radius and in line of sight | best claim known, including hearsay |
 
-`B` and `C` differ by one flag: whether relayed claims are forwarded.
+</details>
 
-### Five faults, one stage each
+<details>
+<summary><b>The five faults</b></summary>
 
-Each fault corrupts exactly one stage of sense → communicate → move, so an effect
-can be attributed to a stage.
-
-| Fault | Stage | Effect |
+| Fault | Step | Effect |
 |---|---|---|
-| `silent` | all | faulty agents crash at onset |
-| `biased` | sense | faulty agents read every cell 30 too low |
-| `byzantine` | communicate | faulty agents claim to stand on the source, at one false cell at least half the map's longest walk from it; they relay nothing else |
+| `silent` | all | faulty robots crash and stop |
+| `biased` | sense | faulty robots read every cell 30 too low; the leak reads 100 |
+| `byzantine` | communicate | faulty robots claim to stand on the source, all at the same false cell, at least half the map's longest walk from the real one |
 | `stale` | communicate | every message arrives 5 ticks late |
-| `lossy` | communicate | every message is dropped with probability 0.5 |
+| `lossy` | communicate | each message is lost with probability 0.5 |
 
-Count, severity and onset are adjustable on the command line.
+Count, strength and start time can be set on the command line.
 
-### Metrics
+</details>
 
-- **converged**: two thirds of the swarm, 8 of 12 agents, within `arrival_radius` of the
-  source. The number is the same in every condition. A share of the agents still running
-  would ask less of a swarm that lost some.
-- **median ticks**: median time to gather over *all* runs. Runs that never gather count
-  as longer than the cap, so the median is blank when at least half of them fail.
-- `n_arrived`, `belief_error` (distance from the swarm's strongest claim to the
-  source) and `misled_agents` (agents whose best belief is not at the source, whether
-  they were lied to or have found nothing yet) cover active agents only. `cells_explored` and
-  `energy_used` cover all agents.
+## Reproduce the results
 
-Energy is measured only. It never stops an agent: each step costs `--move-cost`,
-and each transmission costs the sender `--message-cost` per listener in range,
-even when the message is lost.
-
-**Conditions are compared paired by seed.** A seed fixes the walls, the source,
-the start cells, which agents are faulty, and separate random draws for each agent and
-each tick. So a fault cannot change what another agent senses, and one late message does
-not reshuffle the rest of the search.
-Comparing across seeds measures the map, not the condition.
-
-## Layout
-
-```
-swarm/
-  grid.py         walls, connectivity, cached geodesic distance, line of sight
-  field.py        the hidden source and the scalar field
-  agent.py        sensing, belief revision, messages, the movement rule
-  failures.py     the fault injection layer
-  simulation.py   the tick, the four topologies, the metrics
-  sweep.py        headless experiment runner -> CSV
-  web.py          live view server: runs the simulation, streams each tick
-  web.html        live view page: each swarm from above and in 3D, control panel
-  visualize.py    older matplotlib viewer and GIF export (--save)
-start.py          launches the live view under the project venv
-tests/            pytest suite
-paper/            AAMAS 2027 demo paper: LaTeX source, figure, experiment script and data
-slides/           presentation deck
-progress/         earlier write-up and figures (numbers predate the current code)
-results/          earlier sweep output
-docs/             literature tables, proposal, original design plan
-```
+The raw rows behind the table are in [`paper/data/`](paper/data/). To compute the paired changes
+and their 95% intervals from them:
 
 ```bash
-.venv/Scripts/python -m pytest -q
+python paper/stats.py paper/data             # takes a few minutes
 ```
 
-`paper/who-can-hear-the-liar.tex`, `paper/data/sweep_40x40_12a` and `paper/data/radius_*` are an
-earlier draft and its data, from before the liar was redefined; do not quote them. The draft
-builds with `latexmk -pdf who-can-hear-the-liar.tex` inside `paper/` (ACM `aamas` class,
-included).
+To run every experiment again (needs bash, and the pip install above):
 
-## Earlier results
+```bash
+bash paper/run_experiments.sh 100 4 out      # maps, worker processes, output folder
+```
 
-`progress/` and `results/` record an earlier study with a different start layout, agent
-rule and lying fault. Its numbers do not hold under the current code. Quote the table
-above, not those folders.
+This writes to `out/`, so the published rows stay as they are. On GitHub, pushing a tag named
+`exp-<name>` runs the same script in [Actions](.github/workflows/experiments.yml).
+
+To measure a setting of your own, with `.venv/bin/python` instead on Linux and macOS:
+
+```bash
+.venv/Scripts/python -m swarm.sweep --comm A B --failure byzantine --n-faulty 2 --seeds 20 --jobs 4 --out out/mine
+.venv/Scripts/python -m swarm.sweep --help
+```
+
+To run the tests, which take about three minutes:
+
+```bash
+uv run --extra dev pytest -q
+# or, with pip:  .venv/Scripts/pip install -e ".[dev]"  then  .venv/Scripts/python -m pytest -q
+```
+
+## Repository layout
+
+```
+start.py          starts the demo
+swarm/
+  grid.py         walls, connectivity, walking distance, line of sight
+  field.py        the hidden source and the readings around it
+  agent.py        sensing, beliefs, messages, the movement rule
+  failures.py     the five faults
+  simulation.py   one tick, the four ways to communicate, the metrics
+  web.py          demo server: runs the simulation and streams each tick
+  web.html        demo page
+  sweep.py        experiment runner, writes CSV
+  visualize.py    older matplotlib viewer
+tests/            pytest suite
+paper/            experiment script, statistics and data
+docs/             animation, screenshot, video script and background notes
+```
+
+`progress/`, `results/`, `slides/`, `docs/gpt.md`, `docs/triyansh.md`, `docs/archive/`,
+`paper/who-can-hear-the-liar.*`, `paper/data/sweep_40x40_12a` and `paper/data/radius_*` come from
+earlier versions of the project. Their numbers do not hold for the current code.
 
 ## Authors
 
-Aryaman Srivastava, Triyansh Agrawal and Jayati Deshmukh, BITS Pilani, Hyderabad
-Campus. Code: [Responsible-Multi-Agent-Systems-Lab](https://github.com/Responsible-Multi-Agent-Systems-Lab).
+Aryaman Srivastava, Triyansh Agrawal and Jayati Deshmukh,
+[Responsible Multi-Agent Systems Lab](https://github.com/Responsible-Multi-Agent-Systems-Lab),
+BITS Pilani, Hyderabad Campus.

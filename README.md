@@ -293,10 +293,6 @@ paper/            experiment script, statistics and data
 docs/             animation, screenshot, video script and background notes
 ```
 
-`progress/`, `results/`, `slides/`, `docs/gpt.md`, `docs/triyansh.md`, `docs/archive/`,
-`paper/who-can-hear-the-liar.*`, `paper/data/sweep_40x40_12a` and `paper/data/radius_*` come from
-earlier versions of the project. Their numbers do not hold for the current code.
-
 ## Authors
 
 Aryaman Srivastava, Triyansh Agrawal and Jayati Deshmukh,

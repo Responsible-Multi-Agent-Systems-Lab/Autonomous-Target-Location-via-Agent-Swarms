@@ -1,5 +1,0 @@
-failure_mode,comm_mode,runs,converged_pct,mean_arrived,mean_final_distance,mean_belief_error,mean_misled,mean_cells_explored,mean_energy
-none,B,20,65.0,10.4,5.7917,0,1.5,987.65,11486.99
-byzantine,B,20,70.0,10.4,6.01665,0.05,1.5,964.65,11543.97
-none,C,20,90.0,11.4,1.96665,0,0.15,812.85,12683.84
-byzantine,C,20,80.0,10.85,4.8834,0.05,1,853.85,12242.47

@@ -1,5 +1,0 @@
-failure_mode,comm_mode,runs,converged_pct,mean_arrived,mean_final_distance,mean_belief_error,mean_misled,mean_cells_explored
-none,none,50,100.0,11.78,0.85498,0,0.22,452.26
-none,A,50,100.0,12,0.55166,0,0,329.04
-none,B,50,100.0,11.98,0.60166,0,0.02,343.5
-none,C,50,92.0,11.56,1.84832,0,0.44,331.92

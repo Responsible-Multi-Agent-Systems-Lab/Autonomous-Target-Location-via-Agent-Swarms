@@ -26,6 +26,7 @@
 
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-green"></a>
   <img alt="116 tests" src="https://img.shields.io/badge/tests-116-brightgreen">
   <img alt="Works offline" src="https://img.shields.io/badge/network-not%20needed-lightgrey">
 </p>
@@ -301,3 +302,8 @@ earlier versions of the project. Their numbers do not hold for the current code.
 Aryaman Srivastava, Triyansh Agrawal and Jayati Deshmukh,
 [Responsible Multi-Agent Systems Lab](https://github.com/Responsible-Multi-Agent-Systems-Lab),
 BITS Pilani, Hyderabad Campus.
+
+## Licence
+
+The code and data are released under the [MIT licence](LICENSE). The LaTeX class, bibliography style
+and Creative Commons badge in `paper/` belong to their own authors and keep their own terms.

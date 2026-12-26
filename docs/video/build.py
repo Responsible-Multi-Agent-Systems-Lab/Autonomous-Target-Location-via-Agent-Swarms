@@ -1,11 +1,12 @@
 """Builds the demo video from the line sheets, the voice files and the real demo page.
 
-    uv run --no-project --with playwright --with segno python docs/video/build.py --voices
-    (commit times.json, push a tag video-<name>, download the clips into docs/video/out/)
-    uv run --no-project --with playwright --with segno python docs/video/build.py --assemble
+    gh release upload voices docs/video/audio/* --clobber
+    git tag video-<name> && git push origin video-<name>
+    gh release download voices --pattern "demo-video*"
 
-GitHub Actions renders the clips from times.json, so the voice files never leave this machine.
-Without either option, everything runs here.
+GitHub Actions does all the work. The voice files and the finished video stay in a draft release
+called voices, because the repository is public and a draft is visible only to its members.
+Without options, everything runs on this machine.
 
 Voice files go in docs/video/audio/, named as the line sheets say. A missing one is replaced by a
 computer voice and the output is called draft. Every clip is stretched to fit its voice file.
@@ -64,18 +65,25 @@ def voice(name, said):
     return wav, bool(found)
 
 
+def when(marks, place):
+    """The time a character of the line is spoken, between the nearest words with a known time."""
+    for (p0, t0), (p1, t1) in zip(marks, marks[1:]):
+        if place <= p1:
+            return t0 + (t1 - t0) * (place - p0) / (p1 - p0)
+
+
 class Shot:
     """One part of the video: the stage page, the demo inside it, and the time of each spoken phrase."""
 
     def __init__(self, page, name, said, spoken):
-        self.page, self.name, self.said, self.spoken = page, name, said, spoken
-        self.frames = round((LEAD + spoken + TAIL) * FPS)
+        self.page, self.name, self.said, self.marks = page, name, said, spoken["marks"]
+        self.frames = round((LEAD + spoken["seconds"] + TAIL) * FPS)
         self.end = self.frames / FPS
         self.events, self.path, self.clock = [], [], lambda t: 0
 
     def cue(self, phrase):
         assert self.said.count(phrase) == 1, (self.name, phrase)
-        return LEAD + self.spoken * self.said.index(phrase) / len(self.said)
+        return LEAD + when(self.marks, self.said.index(phrase))
 
     def layout(self, kind, text="", strip="", css=""):
         def fill(html):
@@ -202,7 +210,7 @@ def problem(s):
 def features(s):
     s.layout("split", """<h2 data-in="">What you can do</h2><div class="list">
       <p data-in="A healthy swarm">Healthy and faulty, side by side</p><p data-in="You choose what">Five things that can go wrong</p>
-      <p data-in="You choose how">3 to 30 robots, any number failing</p><p data-in="who hears whom">Four ways to talk</p>
+      <p data-in="You choose the total">3 to 30 robots, any number failing</p><p data-in="who hears whom">Four ways to talk</p>
       <p data-in="You can also">Your own place for the leak</p><p data-in="It all runs">In a browser, no network needed</p></div>""")
     s.setup(failure="byzantine", n_faulty=3)
     s.play_from(.5, 14)
@@ -228,7 +236,7 @@ def features(s):
         s.play_from(s.now, 14)
 
     choose("failure", "silent", s.cue("You choose what"))
-    t = s.cue("You choose how") + .9
+    t = s.cue("how many robots fail") + .9
     s.move(t - .8, t - .1, thumb(3))
     s.on(t, lambda: s.page.mouse.down())
     s.move(t + .1, t + .8, thumb(5))
@@ -387,14 +395,14 @@ def stamp(t):
 
 
 def assemble(lines, real):
-    clips, start, subs = [], 0, []
+    clips, start, subs, times = [], 0, [], json.loads(TIMES.read_text())
     for name, said in lines.items():
         clip, spoken = OUT / f"{name}.mp4", seconds(OUT / f"{name}.wav")
         length = round((LEAD + spoken + TAIL) * FPS) / FPS
         assert abs(seconds(clip) - length) < .05, f"{name} was rendered for another voice file; render it again"
         ff("-i", OUT / f"{name}.wav", "-af", f"adelay={int(LEAD * 1000)},apad", "-t", length, "-c:a", "pcm_s16le", OUT / f"{name}.pad.wav")
         for m in re.finditer(r"[^.?]+[.?]", said):
-            a, b = (start + LEAD + spoken * p / len(said) for p in m.span())
+            a, b = (start + LEAD + when(times[name]["marks"], p + (said[p:p + 1] == " ")) for p in m.span())
             subs.append(f"{len(subs) + 1}\n{stamp(a)} --> {stamp(b)}\n{m[0].strip()}\n")
         clips.append(name)
         start += length
@@ -423,11 +431,12 @@ def main():
     lines = line_sheets()
     assert [n[:2] for n in lines] == list(SHOTS), "line sheets and shots differ"
     real = [voice(n, said)[1] for n, said in lines.items()]
-    TIMES.write_text(json.dumps({n: round(seconds(OUT / f"{n}.wav"), 3) for n in lines}, indent=1) + "\n", encoding="utf-8")
-    if args.voices:
-        return print(f"{sum(real)} of {len(real)} parts with a recorded voice; lengths in {TIMES}")
     if args.assemble:
         return assemble(lines, real)
+    times = {n: round(seconds(OUT / f"{n}.wav"), 3) for n in lines}
+    TIMES.write_text(json.dumps({n: {"seconds": t, "marks": [[0, 0], [len(lines[n]), t]]} for n, t in times.items()}, indent=1) + "\n", encoding="utf-8")
+    if args.voices:
+        return print(f"{sum(real)} of {len(real)} parts with a recorded voice; lengths in {TIMES}")
     # Longest first, dealt round, so the workers finish at about the same time.
     order = sorted(args.parts, key=lambda k: -next(len(v) for n, v in lines.items() if n.startswith(k)))
     extra = ["--probe", *map(str, args.probe)] if args.probe else []
@@ -439,4 +448,5 @@ def main():
         assemble(lines, real)
 
 
-main()
+if __name__ == "__main__":
+    main()

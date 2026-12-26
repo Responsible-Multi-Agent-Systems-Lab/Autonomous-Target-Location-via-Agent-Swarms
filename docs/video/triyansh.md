@@ -19,7 +19,7 @@ File name: `03-triyansh-features`
 
 On screen: The features slide, with the demo's control panel in use.
 
-> Here is what you can do with it. A healthy swarm and a faulty swarm run side by side, on the same map. You choose what goes wrong. You choose how many robots fail, and who hears whom. You can also move the leak. It all runs in a browser, on one laptop.
+> Here is what you can do with it. A healthy swarm and a faulty swarm run side by side, on the same map. You choose what goes wrong. You choose the total number of robots and how many robots fail, and who hears whom. You can also move the leak. It all runs in a browser, on one laptop.
 
 ### 05-crash (about 15 seconds)
 
@@ -35,7 +35,7 @@ File name: `06-triyansh-lost-messages`
 
 On screen: The "Lost messages" run. The swarm reaches the leak.
 
-> Next, we lose half of all the messages. The swarm still gets there. So when everyone can hear everyone, broken robots only slow the swarm down.
+> Next, we lose half of all the messages. The swarm still gets there. So when everyone can hear everyone, broken robots only slow down the swarm.
 
 ### 09-recovery (about 18 seconds)
 

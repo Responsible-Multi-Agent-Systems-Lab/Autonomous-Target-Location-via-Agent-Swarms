@@ -1,24 +1,50 @@
 name: video
 
-# Push a tag to render the clips of the demo video: git tag video-1 && git push origin video-1
+# Push a tag to build the demo video: git tag video-2 && git push origin video-2
+# The voice files are read from the draft release "voices", and the video is saved there.
 on:
   push:
     tags: ["video-*"]
 
 permissions:
-  contents: read
+  contents: write # a draft release is hidden from a read-only token
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  PYTHONUTF8: "1"
 
 jobs:
+  voices:
+    # Windows has the fonts the page asks for and the voice that stands in for a missing recording.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install faster-whisper
+      - run: command -v ffmpeg || choco install ffmpeg -y --no-progress
+      - run: gh release download voices --dir docs/video/audio --pattern "[01]*"
+      - run: python docs/video/build.py --voices
+      - run: python docs/video/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: times
+          path: docs/video/times.json
+
   clip:
-    # Windows has the fonts the page asks for.
+    needs: voices
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
       matrix:
         part: ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,9 +52,41 @@ jobs:
           python-version: "3.11"
       - run: pip install playwright segno
       - run: command -v ffmpeg || choco install ffmpeg -y --no-progress
+      - uses: actions/download-artifact@v4
+        with:
+          name: times
+          path: docs/video
       - run: python docs/video/build.py --worker --parts ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         with:
           name: clip-${{ matrix.part }}
           path: docs/video/out/*.mp4
           if-no-files-found: error
+
+  video:
+    needs: clip
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: command -v ffmpeg || choco install ffmpeg -y --no-progress
+      - run: gh release download voices --dir docs/video/audio --pattern "[01]*"
+      - uses: actions/download-artifact@v4
+        with:
+          name: times
+          path: docs/video
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: clip-*
+          path: docs/video/out
+          merge-multiple: true
+      - run: python docs/video/build.py --assemble
+      - name: One still every 4 seconds, and the loudness
+        run: |
+          cd docs/video/out
+          ffmpeg -hide_banner -loglevel error -i demo-video*.mp4 -vf "fps=1/4,scale=640:-1,tile=4x4" -q:v 3 demo-video-stills-%d.jpg
+          ffmpeg -hide_banner -nostats -i demo-video*.mp4 -vn -af ebur128=peak=true -f null - 2>&1 | tail -14
+      - run: gh release upload voices docs/video/out/demo-video* --clobber

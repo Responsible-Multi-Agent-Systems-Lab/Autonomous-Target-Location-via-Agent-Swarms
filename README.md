@@ -44,10 +44,10 @@ survives and which ones stop it.
 - **Measure it.** The same simulator runs without a display over 100 maps, so no claim rests on one lucky run.
 
 **The main finding:** when every robot hears every other, broken robots only slow the swarm down.
-A single liar in twelve cuts success from 100% to 10% of maps, far below the 51% of robots that never talk.
+A single liar in thirty cuts success from 100% to 12% of maps, far below the 41% of robots that never talk.
 
-It is meant for researchers who study robust multi-agent systems, and for teachers and students
-who want to watch these failures happen.
+It is meant for researchers, teachers and students who want to build resilient systems, which can
+absorb different types of failures.
 
 ## Install and run
 
@@ -107,8 +107,8 @@ Press **Start**, or click a map to place the leak there. Then try these:
 | Who hears a robot | everyone, nearby with claims passed on, nearby only, nobody |
 
 Blue robots work normally, orange ones believe the lie, and red ones are broken or lying. Drag a
-3D map to turn it. The **?** button explains every option. The page opens at the setting measured
-below, 12 robots with 3 failing; other numbers are for exploring.
+3D map to turn it. The **?** button explains every option. The page opens with 12 robots, 3 of them
+failing, so each robot is easy to follow. The results below use 30 robots.
 
 ## Results
 
@@ -117,26 +117,27 @@ median number of ticks; a dash means the median run never gathered.
 
 | | Nobody hears (`none`) | Everyone hears (`A`) | Nearby only (`B`) | Nearby, passed on (`C`) |
 |---|---|---|---|---|
-| healthy | 51 (578) | **100** (88) | 72 (334) | 73 (317) |
-| 3 crash | 26 (-) | **100** (110) | 50 (-) | 54 (503) |
-| 3 bad sensors | 51 (585) | **100** (99) | 71 (378) | 74 (325) |
-| messages 5 ticks late | 51 (578) | **100** (92) | 69 (337) | 69 (335) |
-| half the messages lost | 51 (578) | **100** (89) | 71 (356) | 70 (333) |
-| **1 liar** |  | **10** (-) | 43 (-) | 5 (-) |
-| **3 liars** | 51 (578) | **8** (-) | 5 (-) | 0 (-) |
-| 1 liar, robots check claims |  | **99** (211) | 68 (405) | 77 (373) |
-| 3 liars, robots check claims | 51 (578) | **99** (232) | 71 (401) | 76 (358) |
+| healthy | 41 (-) | **100** (66) | 80 (430.5) | 87 (192) |
+| 8 crash | 6 (-) | **100** (84.5) | 32 (-) | 48 (-) |
+| 8 bad sensors | 42 (-) | **100** (71) | 80 (416.5) | 87 (197.5) |
+| messages 5 ticks late | 41 (-) | **100** (71) | 80 (428) | 90 (202.5) |
+| half the messages lost | 41 (-) | **100** (66.5) | 78 (428.5) | 85 (306.5) |
+| **1 liar** |  | **12** (-) | 49 (-) | 7 (-) |
+| **8 liars** | 41 (-) | **11** (-) | 0 (-) | 2 (-) |
+| 1 liar, robots check claims |  | **100** (192) | 81 (355) | 88 (271) |
+| 8 liars, robots check claims | 41 (-) | **100** (204) | 67 (513.5) | 77 (353) |
 
-<sub>40x40 grid, 12 robots, radio radius 8, maps 1 to 100. Gathered means 8 of the 12 robots are at the leak, in every row.
+<sub>40x40 grid, 30 robots, radio radius 8, maps 1 to 100. Gathered means 20 of the 30 robots are at the leak, in every row.
+The runs are in `paper/data/robots_30/`; the same runs with 12 robots are in `paper/data/main/` and `paper/data/liars_*/`.
 The paper calls the four columns None, Global, Local and Gossip, and gives mean ± standard deviation instead of the median.</sub>
 
-- **Broken robots only slow a connected swarm down.** Three crashes cost `A` a median of 12 ticks.
-- **Crashes do hurt a poorly connected swarm.** `B`, `C` and `none` lose 19 to 25 points, because
+- **Broken robots only slow a connected swarm down.** Eight crashes cost `A` a median of 13 ticks.
+- **Crashes do hurt a poorly connected swarm.** `B`, `C` and `none` lose 35 to 48 points, because
   fewer robots are left to find the leak and to gather at it.
 - **Passing claims on is what spreads the lie.** `B` and `C` differ only in that. With one liar, `B`
-  gathers on 43% of maps and `C` on 5%.
-- **Checking claims restores the swarm, at a cost.** With three liars, `A` gathers on 99% of maps
-  again, but takes 136 ticks longer on the typical map (95% interval 92 to 171).
+  gathers on 49% of maps and `C` on 7%.
+- **Checking claims restores the swarm, at a cost.** With eight liars, `A` gathers on every map
+  again, but takes 120 ticks longer on the typical map (95% interval 104 to 139).
 
 <details>
 <summary><b>What these results do not show</b></summary>
@@ -144,13 +145,11 @@ The paper calls the four columns None, Global, Local and Gossip, and gives mean 
 - That an unchecked lie attracts robots follows from the movement rule. What is measured is the
   size of the damage, how few liars it takes, and the price of recovering.
 - The check works because the liars keep to one false place. A liar that keeps moving the lie is not tested.
-- The results hold for one grid size, swarm size and radio radius.
-- A faulty swarm can still win on a single map, because search is partly luck. In `A`, bad sensors
-  and late messages each win on 1 map of 100, by 2 ticks. With liars, the route to the lie passes
-  the real leak on 8 maps, so the swarm finds it early. Read the 100-map numbers, not one map.
-- A sensor that reads 30 too *high* is no fault for this swarm. It reports the leak from a few cells
-  away and calls the others sooner: the median in `A` drops from 88 to 81 ticks. The bad sensors
-  above therefore read 30 too low. The other runs are in `paper/data/sensor_high/`.
+- The results hold for one grid size and radio radius, and for swarms of 12 and 30 robots.
+- A faulty swarm can still win on a single map, because search is partly luck. With liars, the route
+  to the lie sometimes passes the real leak, so the swarm finds it early. Read the 100-map numbers, not one map.
+- The bad sensors above read 30 too low. A sensor that reads 30 too *high* does no harm in `A`, but it
+  cuts `B` from 80% to 65%. Those runs are in `paper/data/robots_30/sensor_high/`.
 
 </details>
 

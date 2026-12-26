@@ -1,7 +1,8 @@
 """Paired statistics quoted in the paper: success change and delay with 95% bootstrap intervals,
 and ticks as mean ± standard deviation. In the first figure of a line a failed run counts as 600 ticks.
 
-    python paper/stats.py paper/data
+    python paper/stats.py paper/data              # 12 robots
+    python paper/stats.py paper/data/robots_30
 """
 import csv, math, random, statistics as st, sys, pathlib
 root = pathlib.Path(sys.argv[1])
@@ -31,7 +32,7 @@ for rule in ("trust", "verify"):
     for comm in ("none", "A", "B", "C"):
         for f in ("none", "silent", "biased", "byzantine", "stale", "lossy"):
             v = m[f, comm]; print(rule, comm, f"{f:10}", f"{sum(t is not None for t in v.values()):3}%", f"{med(v.values()):>6}", capped(v), "" if f == "none" else boot(m["none", comm], v) + "  paired delay " + delay(m["none", comm], v))
-    for n in (1, 2):
+    for n in sorted(int(p.name[6:]) for p in root.glob("liars_*")):
         l = load(f"liars_{n}/{rule}")
         for comm in "ABC":
             v = l["byzantine", comm]; print(rule, comm, f"{n} liar(s)", f"{sum(t is not None for t in v.values()):3}%", med(v.values()), capped(v), boot(m["none", comm], v), " paired delay", delay(m["none", comm], v))

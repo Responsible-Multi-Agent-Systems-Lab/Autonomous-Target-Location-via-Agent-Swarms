@@ -31,7 +31,8 @@ jobs:
     timeout-minutes: 120
     strategy:
       matrix:
-        part: [main/trust, main/verify, sensor_high/trust, liars_1/trust, liars_1/verify, liars_2/trust, liars_2/verify]
+        size: ["", robots_30/]
+        run: [main/trust, main/verify, sensor_high/trust, liars_1/trust, liars_1/verify, few/trust, few/verify]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,8 +42,9 @@ jobs:
       - name: Run the sweep
         env:
           SEEDS: ${{ inputs.seeds || '100' }}
-          PART: ${{ matrix.part }}
+          PART: ${{ matrix.size }}${{ matrix.run }}
         run: |
+          PART=${PART/few/liars_$([ -n "${{ matrix.size }}" ] && echo 3 || echo 2)}
           PYTHON=$(which python) bash paper/run_experiments.sh "$SEEDS" "$(nproc)" out "$PART"
           echo "name=data-${PART//\//-}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4

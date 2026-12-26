@@ -83,6 +83,29 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 #shut { float: right; border: 1px solid var(--ink); border-radius: 5px; padding: 7px 18px; }
 @media (max-width: 1500px) { :root { --u: min(1px, 100dvh / 685); } body { font-size: calc(16 * var(--u)); grid-template-columns: calc(236 * var(--u)) minmax(0, 1fr); } dialog { font-size: 16px; } #panel { padding: calc(14 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u)); } .bar { margin-bottom: calc(24 * var(--u)); } #panel h1 { font-size: calc(27 * var(--u)); margin-bottom: calc(24 * var(--u)); } .group { padding: calc(18 * var(--u)) 0 calc(22 * var(--u)); } .group h2 { font-size: calc(18 * var(--u)); margin-bottom: calc(10 * var(--u)); } .go { gap: calc(10 * var(--u)); padding-top: calc(22 * var(--u)); } #panel select { padding: calc(7 * var(--u)) calc(10 * var(--u)); } .slide + .slide { margin-top: calc(10 * var(--u)); } .go button { padding: calc(7 * var(--u)) calc(4 * var(--u)); } #now { font-size: calc(21 * var(--u)); } section h2 { font-size: calc(25 * var(--u)); } .score b { font-size: calc(54 * var(--u)); } .top { gap: calc(14 * var(--u)); } main { padding: calc(8 * var(--u)) calc(18 * var(--u)); gap: calc(4 * var(--u)) calc(14 * var(--u)); } }
 @media (max-width: 900px) { dialog .cols { grid-template-columns: minmax(0, 1fr); } }
+/* Too narrow for a side panel: the controls go on top and the swarms stay side by side. */
+@media (max-width: 900px) and (orientation: portrait) {
+  :root { --u: min(1px, 100dvh / 685, 100vw / 380); }
+  body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #panel { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)) calc(16 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)); border-right: 0; border-bottom: 1px solid var(--line); }
+  .bar { order: 1; margin: 0; justify-content: end; }
+  #panel h1 { font-size: calc(21 * var(--u)); margin: 0; align-self: center; }
+  .group, .go { border: 0; padding: 0; }
+  .group h2 { font-size: calc(16 * var(--u)); margin-bottom: calc(5 * var(--u)); }
+  .group { order: 2; } .group[role] { order: 3; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(16 * var(--u)); }
+  .group[role] h2 { grid-column: 1 / -1; } .slide + .slide { margin: 0; }
+  .go { order: 4; grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1fr; } #move { grid-column: auto; }
+  main { padding: 8px 10px; }
+  #now { font-size: calc(16 * var(--u)); }
+  section h2 { font-size: calc(18 * var(--u)); text-align: center; }
+  .top { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: center; gap: 4px; }
+  .top .flat { grid-column: 1; }
+  section { grid-template-rows: auto minmax(0, 62fr) minmax(0, 38fr); }
+  .verdict { display: block; }
+  .score { text-align: center; min-height: calc(112 * var(--u)); }
+  .score b { font-size: calc(34 * var(--u)); }
+  #check { margin-top: 4px; padding: 4px 8px; text-align: center; }
+}
 </style>
 </head>
 <body>

@@ -28,3 +28,6 @@ paper/template/
 paper/*.cut
 paper/overleaf/
 paper/*.zip
+
+.vercel
+.env*

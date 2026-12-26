@@ -1,0 +1,7 @@
+# Upload only what the demo needs. Without pyproject.toml, Vercel does not install matplotlib,
+# which only the older viewer uses.
+/*
+!/api
+!/swarm
+!/vercel.json
+__pycache__

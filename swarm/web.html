@@ -57,9 +57,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-vi
 #move.start { background: var(--leak); border-color: var(--leak); color: #fff; }
 #move.start:hover { filter: brightness(1.12); }
 #tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: 270px; padding: 9px 13px; border: 1px solid var(--soft); border-radius: 6px; background: var(--card); color: var(--ink); font-size: 17px; pointer-events: none; }
-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; gap: 10px 30px; grid-template-columns: 1fr 1fr; padding: 18px 34px; max-width: 1640px; width: 100%; margin: 0 auto; }
+main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; gap: 10px 30px; grid-template-columns: 1fr 1fr; padding: 18px 34px; max-width: 1640px; width: 100%; margin: 0 auto; }
 #now { grid-column: 1 / -1; text-align: center; font-size: calc(27 * var(--u)); min-height: 2.6em; display: grid; place-content: center; }
-section { display: grid; grid-template-rows: auto minmax(0, 44fr) minmax(0, 56fr); justify-items: center; min-width: 0; min-height: 0; }
+section { display: grid; grid-template-rows: auto minmax(0, 44fr) minmax(0, 56fr) auto; justify-items: center; min-width: 0; min-height: 0; }
 section h2 { font: 400 calc(32 * var(--u))/1.2 var(--head); margin-bottom: calc(10 * var(--u)); }
 canvas { width: 100%; height: 100%; min-height: 0; display: block; cursor: grab; touch-action: none; }
 .top { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(calc(100 * var(--u)), 1fr); min-height: 0; align-items: center; gap: 22px; width: 100%; }
@@ -71,6 +71,13 @@ canvas:active { cursor: grabbing; }
 #check { margin-top: calc(12 * var(--u)); padding: calc(9 * var(--u)) calc(12 * var(--u)); border: 1px solid var(--edge); border-radius: calc(6 * var(--u)); background: var(--card); text-align: left; }
 #check:hover { background: var(--hover); }
 #check[hidden] { display: none; }
+.result { display: flex; justify-content: center; gap: calc(34 * var(--u)); min-height: calc(58 * var(--u)); text-align: center; }
+.result.wait { visibility: hidden; }
+.result dt { font-size: .8em; color: var(--soft); } .result dd { margin: 0; font-size: 1.25em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.result div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+#legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(4 * var(--u)) calc(30 * var(--u)); border-top: 1px solid var(--line); padding-top: calc(9 * var(--u)); }
+#legend span { display: flex; align-items: center; gap: calc(9 * var(--u)); } #legend [hidden] { display: none; }
+#legend svg { width: calc(18 * var(--u)); height: calc(24 * var(--u)); flex: none; }
 dialog { font-size: 19px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 30px 36px; max-width: 1080px; width: calc(100vw - 40px); max-height: calc(100vh - 40px); color: var(--ink); margin: auto; }
 dialog::backdrop { background: rgba(43, 42, 39, .45); }
 dialog h2 { font: 400 32px/1.2 var(--head); margin-bottom: 4px; }
@@ -104,6 +111,8 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
   .verdict { display: block; }
   .score { text-align: center; min-height: calc(112 * var(--u)); }
   .score b { font-size: calc(34 * var(--u)); }
+  .result { gap: calc(9 * var(--u)); font-size: calc(12 * var(--u)); min-height: calc(44 * var(--u)); }
+  #legend { font-size: calc(13 * var(--u)); gap: 2px calc(12 * var(--u)); }
   #check { margin-top: 4px; padding: 4px 8px; text-align: center; }
 }
 </style>
@@ -130,8 +139,15 @@ dialog .key p { display: flex; gap: 12px; align-items: center; margin-top: 9px; 
 </div>
 <main>
   <p id="now" aria-live="polite"></p>
-  <section><h2>Healthy swarm</h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas></section>
-  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span><button id="check" data-tip="Runs the same map again. Robots ignore claims about places they have already checked." hidden></button></div></div><canvas></canvas></section>
+  <section><h2>Healthy swarm</h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span></div></div><canvas></canvas><dl class="result wait"></dl></section>
+  <section><h2 id="faulty"></h2><div class="top"><canvas class="flat"></canvas><div class="score"><b class="time">0</b><span class="verdict"></span><button id="check" data-tip="Runs the same map again. Robots ignore claims about places they have already checked." hidden></button></div></div><canvas></canvas><dl class="result wait"></dl></section>
+  <div id="legend" aria-label="What the colours mean">
+    <span><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M3 30 8 12h8l5 18z" style="fill:var(--robot)"/><circle cx="12" cy="8" r="7" style="fill:var(--robot)"/></svg>Working robot</span>
+    <span id="l-fooled"><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M3 30 8 12h8l5 18z" style="fill:var(--fooled)"/><circle cx="12" cy="8" r="7" style="fill:var(--fooled)"/></svg>Believes the lie</span>
+    <span id="l-bad"><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M3 30 8 12h8l5 18z" style="fill:var(--bad)"/><path d="M5 1h14v14H5z" style="fill:var(--bad)"/></svg><i style="font-style:normal"></i></span>
+    <span><svg viewBox="0 0 24 32" aria-hidden="true"><circle cx="12" cy="18" r="10" style="fill:var(--leak)" opacity=".5"/><circle cx="12" cy="18" r="5" style="fill:var(--leak)"/></svg>Real leak</span>
+    <span id="l-decoy"><svg viewBox="0 0 24 32" aria-hidden="true"><ellipse cx="12" cy="18" rx="10" ry="7" fill="none" stroke-width="3" style="stroke:var(--bad)"/></svg>False leak</span>
+  </div>
 </main>
 <div id="tip" role="tooltip" popover="manual"></div>
 <dialog id="help" aria-labelledby="ht">
@@ -188,6 +204,7 @@ function dress(dark) {
 dress(localStorage.getItem("theme") !== "light");
 $("#theme").onclick = () => { const dark = look === LOOK.light; localStorage.setItem("theme", dark ? "dark" : "light"); dress(dark); };
 
+const ONE = { byzantine: "Lying robot", silent: "Crashed robot", biased: "Robot with a bad sensor" };
 const FAULTY = { byzantine: "Liars", silent: "Crashed", biased: "With bad sensors" };
 function slides() {
   $("#faulty-row").hidden = !FAULTY[state.failure];
@@ -337,11 +354,13 @@ function onstate() {
   $("#check").hidden = !state.check;
   $("#check").textContent = state.check ? "Stop double-checking" : "Let robots double-check";
   $("#faulty").textContent = nameOf(1);
+  $("#l-bad").hidden = !ONE[state.failure]; $("#l-bad i").textContent = ONE[state.failure] || "";
+  $("#l-fooled").hidden = $("#l-decoy").hidden = state.failure !== "byzantine";
   slides();
   for (const [key, items] of Object.entries(HELP))
     $("#d-" + key).innerHTML = Object.entries(items).map(([v, [name, text]]) => `<dt class="${String(state[key]) === v ? "on" : ""}">${name}</dt><dd>${text}</dd>`).join("");
   panes.forEach(p => {
-    for (const { c } of p.views) c.width = c.width; p.q(".time").textContent = "0"; p.q(".verdict").textContent = "ticks"; p.el.classList.remove("lost");
+    for (const { c } of p.views) c.width = c.width; p.q(".time").textContent = "0"; p.q(".verdict").textContent = "ticks"; p.el.classList.remove("lost"); p.q(".result").classList.add("wait");
   });
 }
 function onfail(m) { $("#now").textContent = m; }
@@ -370,14 +389,35 @@ function poly(g, pts, fill) {
 
 function render(t) {
   if (CALM) t = 2;
+  const both = [0, 1].map(view), over = !placing && both.every(v => v.done || v.trapped || v.never);
+  if (over !== run.told) { run.told = over; if (over) $("#now").textContent = outcome(both); else onstate(); }
   panes.forEach((p, i) => {
-    const v = view(i);
+    const v = both[i];
+    result(p, v);
     for (const one of p.views) draw(one, v, t);
     p.q(".time").textContent = v.time;
     p.q(".verdict").textContent = v.done ? "ticks to gather" : v.trapped ? `ticks, fooled by the ${state.n_faulty > 1 ? "liars" : "liar"}` : v.never ? "ticks, never gathered" : `ticks, ${v.now.arrived} of ${v.setup.needed} at the leak` + (run.fast ? " (×4)" : "");
     p.el.classList.toggle("lost", v.never || v.trapped);
     if (i) $("#check").hidden = placing || state.failure !== "byzantine" || state.comm === "none" || !(state.check || v.trapped || v.never);
   });
+}
+
+// Shown when a swarm's run is over: the numbers behind the picture.
+function result(p, v) {
+  const box = p.q(".result"), over = !placing && (v.done || v.trapped || v.never);
+  box.classList.toggle("wait", !over);
+  if (!over) return;
+  const rows = [["at the leak", `${v.now.arrived} of ${state.n_agents}`], ["of the map searched", v.now.searched + "%"], ["messages heard", v.now.messages.toLocaleString("en")]];
+  if (state.failure === "byzantine") rows.splice(1, 0, ["believe the lie", v.now.fooled.length]);
+  const html = rows.map(([k, n]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`).join("");
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+// One sentence that compares the two swarms once both are done.
+function outcome([a, b]) {
+  if (!a.done) return b.done ? `Only the swarm on the right gathered, after ${b.time} ticks.` : "Neither swarm gathered at the leak.";
+  if (!b.done) return `Healthy: ${a.time} ticks. ${nameOf(1)}: the swarm never gathered at the leak.`;
+  const d = b.time - a.time;
+  return `Healthy: ${a.time} ticks. ${nameOf(1)}: ${b.time} ticks${d ? `, ${Math.abs(d)} ${d > 0 ? "slower" : "faster"}` : ", no delay"}.`;
 }
 
 // One swarm on one canvas: from straight above when p.flat, else as a model that can be turned.

@@ -119,3 +119,16 @@ def test_both_swarms_need_the_same_number_and_a_crashed_swarm_can_reach_it(agent
 def test_a_second_demo_on_the_same_port_fails_instead_of_hiding(server):
     with pytest.raises(OSError):
         Server(("127.0.0.1", server), make_handler(4))
+
+
+def test_result_numbers_only_grow_and_end_plausible():
+    _, ticks = run(failure="silent", seed=3)
+    for side in (0, 1):
+        frames = [t["frames"][side] for t in ticks if t["frames"][side]]
+        for key in ("searched", "messages"):
+            values = [f[key] for f in frames]
+            assert values == sorted(values) and values[-1] > values[0]
+        assert frames[-1]["searched"] <= 100
+        # Every working robot hears every other one, every tick.
+        alive = 12 - 3 * side
+        assert frames[-1]["messages"] == len(frames) * alive * (alive - 1)

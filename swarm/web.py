@@ -115,6 +115,8 @@ def frame(sim: Simulation) -> dict:
         "done": sim.convergence_tick,
         "trapped": None,
         "checked": sum(sim.failure.decoy in a.visited_cells for a in working(sim)),
+        "searched": round(100 * sim.log[-1].cells_explored / len(sim.grid.free_cells)) if sim.log else 0,
+        "messages": sum(r.n_messages for r in sim.log),
     }
 
 

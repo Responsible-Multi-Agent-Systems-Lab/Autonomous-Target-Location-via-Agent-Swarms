@@ -108,7 +108,7 @@ class Shot:
         self.demo = next(f for f in self.page.frames if f.url.endswith("/demo"))
         self.ready()
         self.demo.evaluate("""css => { requestAnimationFrame = () => 0;
-            document.head.append(Object.assign(document.createElement('style'), { textContent: '#tip { display: none !important } ' + css })); }""", css)
+            document.head.append(Object.assign(document.createElement('style'), { textContent: '#tip { display: none !important } ' + css })); }""", f"#legend, .result {{ font-size: {22 if kind == 'split' else 26}px !important }} " + css)
 
     def ready(self):
         self.demo.wait_for_function("run && run.ended", timeout=60_000)
@@ -389,7 +389,7 @@ def rate(part, fault, comm):
 
 def results(s):
     x0, wide = 520, 1000
-    rows = [(150, "Healthy", rate("main/trust", "none", "A"), "#6ea8ff", "the swarm always"), (240, "8 crashed", rate("main/trust", "silent", "A"), "#6ea8ff", "even when eight robots"),
+    rows = [(150, "Healthy", rate("main/trust", "none", "A"), "#6ea8ff", "When everyone hears"), (240, "8 crashed", rate("main/trust", "silent", "A"), "#6ea8ff", "even when eight robots"),
             (330, "1 liar", rate("liars_1/trust", "byzantine", "A"), "#ff7a6e", "One liar cuts"), (420, "8 liars, robots check", rate("main/verify", "byzantine", "A"), "#6ee196", "Checking brings"),
             (630, "Nearby only", rate("liars_1/trust", "byzantine", "B"), "#ff7a6e", "Without it"), (720, "Nearby, passed on", rate("liars_1/trust", "byzantine", "C"), "#ff7a6e", "With it, seven")]
     assert [r[2][0] for r in rows] == [100, 100, 12, 100, 49, 7]

@@ -80,8 +80,8 @@ MARK = """(kind, q, t) => {
     const feet = v.pos.map(([x, y], k) => { const a = x + .5 + Math.cos(k * 2.4) * .42 - n / 2, b = y + .5 + Math.sin(k * 2.4) * .42 - n / 2; return [cx + (a * ca - b * sa) * s, cy + (a * sa + b * ca) * tilt * s]; });
     g.lineWidth = Math.max(1.5, s * .16); g.strokeStyle = `rgba(255,255,255,${.6 * q})`;
     if (kind == 'links') for (const [a, b] of v.now.links) { g.beginPath(); g.moveTo(...feet[a]); g.lineTo(...feet[b]); g.stroke(); }
-    g.lineWidth = Math.max(2, s * .3); g.strokeStyle = kind == 'links' ? `rgba(255,255,255,${q})` : `rgba(255,192,74,${q})`;
-    const size = s * (1.5 + .5 * Math.sin(t * 7));
+    g.lineWidth = Math.max(1.5, s * .2); g.strokeStyle = kind == 'links' ? `rgba(255,255,255,${q})` : `rgba(255,192,74,${q})`;
+    const size = s * (1.25 + .25 * Math.sin(t * 7));
     for (const k of kind == 'links' ? feet.keys() : v.fooled) { g.beginPath(); g.ellipse(...feet[k], size, size * tilt, 0, 0, 7); g.stroke(); }
   } });
 }"""
@@ -211,7 +211,7 @@ WIDE = "body { grid-template-columns: minmax(0, 1fr) !important } #panel { displ
 def hook(s):
     s.layout("full", strip='<span data-in="" data-out="Watch the others">Same robots. Same map. Three are lying.</span><span data-in="Watch the others">Orange robots believe the lie.</span>', css=WIDE)
     s.setup(failure="byzantine", n_faulty=3)
-    s.ticks((0, 0), (s.cue("and they never"), 46), (s.end - .6, 91))
+    s.ticks((0, 0), (s.cue("Watch the others"), 12), (s.cue("and they never"), 46), (s.end - .6, 91))
     s.mark = "fooled", s.cue("Watch the others"), s.cue("and they never")
 
 
@@ -309,10 +309,11 @@ def crash(s):
 
 
 def lost(s):
-    s.layout("full", strip='<span data-in="" data-out="when everyone">Half of all messages are lost.</span><span data-in="when everyone" data-out="broken robots">Everyone hears everyone: each robot sends its messages to all the others.</span><span data-in="broken robots">Half the messages lost: 91 ticks. Healthy: 91.</span>')
+    s.layout("full", strip='<span data-in="" data-out="when everyone">Half of all messages are lost.</span><span data-in="when everyone" data-out="slow down the swarm">Everyone hears everyone: each robot sends its messages to all the others.</span><span data-in="slow down the swarm">Half the messages lost: 91 ticks. Healthy: 91.</span>')
     s.setup(failure="lossy")
     assert s.last() == 91
-    s.ticks((0, 0), (s.cue("broken robots"), 91))
+    # The highlight needs robots that are still spread out, so most of the run comes after it.
+    s.ticks((0, 0), (s.cue("when everyone"), 22), (s.cue("broken robots"), 34), (s.end - 1, 91))
     s.mark = "links", s.cue("when everyone"), s.cue("broken robots")
 
 

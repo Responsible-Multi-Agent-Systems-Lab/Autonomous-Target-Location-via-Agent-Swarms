@@ -1,4 +1,4 @@
-"""Builds the demo video from the line sheets, the voice files and the real demo page.
+"""Builds the demo video from the line sheet, the voice files and the real demo page.
 
     gh release upload voices docs/video/audio/* --clobber
     git tag video-<name> && git push origin video-<name>
@@ -8,7 +8,7 @@ GitHub Actions does all the work. The voice files and the finished video stay in
 called voices, because the repository is public and a draft is visible only to its members.
 Without options, everything runs on this machine.
 
-Voice files go in docs/video/audio/, named as the line sheets say. A missing one is replaced by a
+Voice files go in docs/video/audio/, named as the line sheet says. A missing one is replaced by a
 computer voice and the output is called draft. Every clip is stretched to fit its voice file.
 Needs Windows for the computer voice, Google Chrome and ffmpeg. Output goes to docs/video/out/.
 """
@@ -41,12 +41,8 @@ def seconds(path):
 
 
 def line_sheets():
-    lines = {}
-    for sheet in ("aryaman.md", "triyansh.md"):
-        text = (HERE / sheet).read_text(encoding="utf-8")
-        for name, said in re.findall(r"File name: `([^`]+)`.*?^> (.+?)$", text, re.S | re.M):
-            lines[name] = said.strip()
-    return dict(sorted(lines.items()))
+    text = (HERE / "aryaman.md").read_text(encoding="utf-8")
+    return {name: said.strip() for name, said in re.findall(r"File name: `([^`]+)`.*?^> (.+?)$", text, re.S | re.M)}
 
 
 def voice(name, said):
@@ -54,11 +50,10 @@ def voice(name, said):
     found = [p for p in AUDIO.glob(name + ".*")] if AUDIO.exists() else []
     raw = found[0] if found else OUT / f"{name}.tts.wav"
     if not found:
-        who = "Zira" if "triyansh" in name else "David"
         quoted = said.replace("'", "''")
         subprocess.run(["powershell", "-NoProfile", "-Command",
                         "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                        f"$s.SelectVoice('Microsoft {who} Desktop'); $s.SetOutputToWaveFile('{raw}'); $s.Speak('{quoted}'); $s.Dispose()"], check=True)
+                        f"$s.SelectVoice('Microsoft David Desktop'); $s.SetOutputToWaveFile('{raw}'); $s.Speak('{quoted}'); $s.Dispose()"], check=True)
     wav = OUT / f"{name}.wav"
     trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
     ff("-i", raw, "-af", f"{trim},areverse,{trim},areverse,loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-ac", 1, wav)
@@ -204,7 +199,8 @@ class Shot:
             assert pipe.wait() == 0
 
 
-SOLO = "body { grid-template-columns: minmax(0, 1fr) !important } #panel, #now, section + section { display: none !important } main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; padding: 40px !important }"
+ONE = "body { grid-template-columns: minmax(0, 1fr) !important } #panel, #now { display: none !important } main { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) !important; padding: 40px !important } "
+SOLO, FAULTY = ONE + "section + section { display: none !important }", ONE + "section:has(+ section) { display: none !important }"
 WIDE = "body { grid-template-columns: minmax(0, 1fr) !important } #panel { display: none !important }"
 
 
@@ -215,22 +211,42 @@ def hook(s):
     s.mark = "fooled", s.cue("Watch the others"), s.cue("and they never")
 
 
-def problem(s):
+def why(s):
     s.layout("split", """<h1 data-in="">Failures in Search and Rescue</h1>
-      <p data-in="" style="margin-top:26px">Aryaman Srivastava<br>Triyansh Agrawal<br>Jayati Deshmukh</p>
-      <p class="soft" data-in="" style="margin-top:16px;font-size:26px">BITS Pilani, Hyderabad Campus<br>AAMAS 2027 Demonstration Track</p>
-      <div data-in="Robot teams find"><h3>The problem</h3><p>Sharing what they sense makes a team faster.</p></div>
-      <p data-in="But a message" style="margin-top:10px">The same messages can spread a <span class="bad">mistake</span> or a <span class="bad">lie</span>.</p>
-      <div data-in="It is for"><h3>Who it is for</h3><p>Researchers, teachers and students of multi-agent systems.</p></div>""", css=SOLO)
-    s.setup(failure="byzantine", n_faulty=3)
+      <p data-in="" style="margin-top:22px">Aryaman Srivastava<br>Triyansh Agrawal<br>Jayati Deshmukh</p>
+      <p class="soft" data-in="" style="margin-top:14px;font-size:26px">BITS Pilani, Hyderabad Campus<br>AAMAS 2027 Demonstration Track</p>
+      <div data-in="Robot teams can"><h3>Where robot teams can help</h3></div>
+      <p data-in="a factory with">A factory with a gas leak</p><p data-in="a burning">A burning building</p><p data-in="or the ruins">Ruins after an earthquake</p>
+      <div data-in="So one failure"><h3>Why failures matter</h3><p>One failure can slow the rescue,<br>or <span class="bad">send the whole team to the wrong place</span>.</p></div>
+      <p data-in="We need to know" style="margin-top:12px">Which failures does a team survive?</p>""", css=SOLO)
+    # Only the healthy swarm is shown; without liars the legend lists just what is visible.
+    s.setup(failure="lossy")
     s.ticks((0, 0), (s.end - 1, 91))
+
+
+def failures(s):
+    items = [("run out of", "silent", "Crash", "no power, the robot stops"), ("Smoke or damage", "biased", "Bad sensor", "smoke or damage, it reads wrong"),
+             ("Thick walls", "lossy", "Lost message", "blocked by thick walls"), ("or delay it", "stale", "Late message", "a weak link, old news"), ("And someone", "byzantine", "Liar", "taken over, it spreads a lie")]
+    s.layout("split", '<h2 data-in="">What can go wrong</h2><div class="list">' + "".join(f'<p data-in="{cue}"><b class="bad">{name}</b><br><span class="soft" style="font-size:29px">{text}</span></p>' for cue, _, name, text in items)
+             + '</div><p data-in="A broken robot" style="margin-top:26px">Broken robots cost time.</p><p data-in="A lying robot" class="bad">A lying robot can cost the rescue.</p>', css=FAULTY)
+    s.setup(failure="silent", n_faulty=3)
+    s.play_from(0, 12)
+
+    def show(fault):
+        def do():
+            s.setup(failure=fault)
+            s.play_from(s.now, 12)
+        return do
+    for cue, fault, *_ in items[1:]:
+        s.on(s.cue(cue), show(fault))
 
 
 def features(s):
     s.layout("split", """<h2 data-in="">What you can do</h2><div class="list">
-      <p data-in="A healthy swarm">Healthy and faulty, side by side</p><p data-in="You choose what">Five things that can go wrong</p>
-      <p data-in="You choose the total">3 to 30 robots, any number failing</p><p data-in="who hears whom">Four ways to talk</p>
-      <p data-in="You can also">Your own place for the leak</p><p data-in="It all runs">In a browser, no network needed</p></div>""")
+      <p data-in="a healthy swarm">Healthy and faulty, side by side</p><p data-in="You choose what">Five things that can go wrong</p>
+      <p data-in="how many robots fail">3 to 30 robots, any number failing</p><p data-in="who hears whom">Four ways to talk</p>
+      <p data-in="You can also">Your own place for the leak</p><p data-in="After each run">Results after every run</p></div>
+      <div data-in="It is for"><h3>Who it is for</h3><p>Researchers, teachers and students who build resilient systems.</p></div>""")
     s.setup(failure="byzantine", n_faulty=3)
     s.play_from(0, 12)
 
@@ -255,17 +271,25 @@ def features(s):
         s.play_from(s.now, 14)
 
     choose("failure", "silent", s.cue("You choose what"))
-    t = s.cue("how many robots fail") + .9
-    s.move(t - .8, t - .1, thumb(3))
+    t = max(s.cue("how many robots fail"), s.cue("You choose what") + 1.1) + .8
+    s.move(t - .7, t - .1, thumb(3))
     s.on(t, lambda: s.page.mouse.down())
-    s.move(t + .1, t + .8, thumb(5))
-    s.on(t + .9, release)
-    choose("comm", "C", max(t + 2, s.cue("who hears whom") + .5))
-    t = s.cue("You can also") + 1.6
+    s.move(t + .1, t + .6, thumb(5))
+    s.on(t + .7, release)
+    t = max(t + 1.7, s.cue("who hears whom") + .5)
+    choose("comm", "C", t)
+    t = max(t + 2, s.cue("You can also") + .9)
     s.move(t - .8, t - .1, lambda: s.middle("#move"))
     s.on(t, s.click())
-    s.move(t + .3, t + 1.1, lambda: open_square(s, 30, 24))
-    s.on(t + 1.3, s.click(True))
+    s.move(t + .3, t + 1, lambda: open_square(s, 30, 24))
+    s.on(t + 1.2, s.click(True))
+    # Back to the setting of the paper, played to its end, so the results are on screen while they are named.
+    t = max(t + 2.2, s.cue("After each run") - .4)
+
+    def finish():
+        s.setup(failure="silent", n_faulty=3, comm="A", source=None)
+        s.ticks((s.now, 40), (s.now + 1.6, s.last()))
+    s.on(t, finish)
 
 
 def open_square(s, x, y):
@@ -279,46 +303,61 @@ def open_square(s, x, y):
 
 def how(s):
     def step(x, word, small, cue):
-        return f'<g data-in="{cue}"><rect x="{x}" y="70" width="166" height="96" rx="8" fill="#34352f" stroke="#ece8de" stroke-width="1.5"/><text x="{x + 83}" y="112" text-anchor="middle" font-size="28" font-weight="700">{word}</text><text x="{x + 83}" y="146" text-anchor="middle" font-size="21" style="fill:#aaa598">{small}</text></g>'
+        return f'<g data-in="{cue}"><rect x="{x}" y="60" width="166" height="96" rx="8" fill="#34352f" stroke="#ece8de" stroke-width="1.5"/><text x="{x + 83}" y="102" text-anchor="middle" font-size="28" font-weight="700">{word}</text><text x="{x + 83}" y="136" text-anchor="middle" font-size="21" style="fill:#aaa598">{small}</text></g>'
 
-    def fault(x, words):
-        rows = "".join(f'<text x="{x + 83}" y="{252 + 30 * i}" text-anchor="middle" font-size="24" style="fill:#ff7a6e">{w}</text>' for i, w in enumerate(words))
-        return f'<path d="M{x + 83} 222V200" stroke="#ff7a6e" stroke-width="2.5" marker-end="url(#r)"/>{rows}'
-
-    def tile(x, w, a, b):
-        return f'<rect x="{x}" y="570" width="{w}" height="84" rx="8" fill="none" stroke="#aaa598"/><text x="{x + w / 2}" y="606" text-anchor="middle" font-size="26">{a}</text><text x="{x + w / 2}" y="636" text-anchor="middle" font-size="21" style="fill:#aaa598">{b}</text>'
-    s.layout("split", f"""<h2 data-in="">How it works</h2><svg viewBox="0 0 556 670" width="556" height="670">
+    def fault(x, *rows):
+        return f'<path data-in="{rows[0][0]}" d="M{x + 83} 212V190" stroke="#ff7a6e" stroke-width="2.5" marker-end="url(#r)"/>' + "".join(
+            f'<text data-in="{cue}" x="{x + 83}" y="{242 + 30 * i}" text-anchor="middle" font-size="24" style="fill:#ff7a6e">{word}</text>' for i, (cue, word) in enumerate(rows))
+    told = [("A bad sensor", "Bad sensor", "reads 30 too low, so it can miss the leak"), ("A lost message", "Lost message", "half of all messages never arrive"),
+            ("A late message", "Late message", "arrives 5 ticks late, with old news"), ("A liar tells", "Liar", "says the leak is at a false place"), ("The exception", "Crash", "the robot stops: no sensing, no talking, no moving")]
+    s.layout("split", f"""<h2 data-in="">How it works</h2><svg viewBox="0 0 556 320" width="556" height="320">
       <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ece8de"/></marker>
       <marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ff7a6e"/></marker></defs>
       {step(2, "Sense", "nearby squares", "It senses the")}{step(195, "Share", "best claim", "shares its best")}{step(388, "Move", "one square", "and then moves")}
-      <g data-in="and then moves" stroke="#ece8de" stroke-width="2" fill="none"><path d="M168 118h25" marker-end="url(#a)"/><path d="M361 118h25" marker-end="url(#a)"/><path d="M471 70V28H85v40" marker-end="url(#a)"/></g>
-      <g data-in="Each fault touches"><path d="M2 185h552" stroke="none"/>{fault(2, ["bad sensor"])}{fault(195, ["liar", "late message", "lost message"])}</g>
-      <g data-in="The exception">{fault(388, ["crash: stops", "all three"])}</g>
-      <g data-in="Both swarms get"><text x="278" y="385" text-anchor="middle" font-size="26">Same walls, start and random draws</text></g>
-      <g data-in="The browser and"><rect x="138" y="440" width="280" height="68" rx="8" fill="#34352f" stroke="#6ea8ff" stroke-width="2"/><text x="278" y="483" text-anchor="middle" font-size="28" font-weight="700">One simulator</text>
-      <path d="M210 508 142 566M346 508l68 58" stroke="#ece8de" stroke-width="2" fill="none"/>{tile(2, 262, "Browser demo", "one map, live")}{tile(292, 262, "Experiments", "100 maps each")}</g></svg>""", css=SOLO)
-    s.setup(failure="byzantine", n_faulty=3)
+      <g data-in="and then moves" stroke="#ece8de" stroke-width="2" fill="none"><path d="M168 108h25" marker-end="url(#a)"/><path d="M361 108h25" marker-end="url(#a)"/><path d="M471 60V18H85v40" marker-end="url(#a)"/></g>
+      {fault(2, ("A bad sensor", "bad sensor"))}{fault(195, ("A lost message", "lost message"), ("A late message", "late message"), ("A liar tells", "liar"))}{fault(388, ("The exception", "crash: stops"), ("The exception", "all three"))}</svg>"""
+             + "".join(f'<p data-in="{cue}" style="margin-top:16px;font-size:27px"><b class="bad">{name}:</b> {text}</p>' for cue, name, text in told), css=SOLO)
+    s.setup(failure="lossy")
     s.ticks((0, 0), (s.end - 1, 91))
 
 
-def crash(s):
-    s.layout("full", strip='<span data-in="" data-out="It only takes">3 of 12 robots crash.</span><span data-in="It only takes">3 robots crashed: 99 ticks. Healthy: 91.</span>')
-    s.setup(failure="silent", n_faulty=3)
-    assert s.last() == 99
-    s.ticks((0, 0), (s.cue("It only takes"), 99))
+def architecture(s):
+    def box(x, y, w, h, title, small, cue, edge="#aaa598"):
+        rows = "".join(f'<text x="{x + w / 2}" y="{y + 92 + 34 * i}" text-anchor="middle" font-size="27" style="fill:#aaa598">{line}</text>' for i, line in enumerate(small))
+        return f'<g data-in="{cue}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="#262724" stroke="{edge}" stroke-width="2.5"/><text x="{x + w / 2}" y="{y + 52}" text-anchor="middle" font-size="36" font-weight="700">{title}</text>{rows}</g>'
+
+    def inner(x, word):
+        return f'<rect x="{x}" y="330" width="136" height="70" rx="8" fill="#34352f" stroke="#ece8de" stroke-width="1.5"/><text x="{x + 68}" y="374" text-anchor="middle" font-size="28">{word}</text>'
+
+    def arrow(d, cue):
+        return f'<path data-in="{cue}" d="{d}" stroke="#ece8de" stroke-width="3" fill="none" marker-end="url(#a)"/>'
+    s.layout("slide", f"""<h1 data-in="">The whole system</h1><svg viewBox="0 0 1700 850" width="1700" height="850">
+      <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ece8de"/></marker></defs>
+      {box(0, 270, 330, 230, "Seed", ["map and walls", "place of the leak", "robots that fail"], "A seed fixes")}
+      {box(480, 200, 540, 370, "One simulator", ["every robot repeats this loop"], "One simulator", "#6ea8ff")}
+      <g data-in="One simulator">{inner(512, "Sense")}{inner(682, "Share")}{inner(852, "Move")}<path d="M648 365h30M818 365h30M920 400v36H580v-32" stroke="#ece8de" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+      <path d="M648 365h28" stroke="#ece8de" stroke-width="2.5" marker-end="url(#a)"/><path d="M818 365h28" stroke="#ece8de" stroke-width="2.5" marker-end="url(#a)"/>
+      <text x="750" y="500" text-anchor="middle" font-size="28" style="fill:#ff7a6e">each failure enters at its own step</text></g>
+      {box(1180, 80, 500, 230, "Browser demo", ["one map, live", "healthy and faulty", "side by side"], "It feeds this demo")}
+      {box(1180, 460, 500, 230, "Experiments", ["100 maps for every failure", "and every way to talk", "results as a table"], "It also feeds")}
+      {arrow("M330 385H476", "One simulator")}{arrow("M1020 330C1100 330 1090 195 1176 195", "It feeds this demo")}{arrow("M1020 440C1100 440 1090 575 1176 575", "It also feeds")}
+      <text data-in="So what you see" x="850" y="800" text-anchor="middle" font-size="42" style="fill:#6ee196">What you see is what we measure.</text></svg>""")
 
 
-def lost(s):
-    s.layout("full", strip='<span data-in="" data-out="when everyone">Half of all messages are lost.</span><span data-in="when everyone" data-out="slow down the swarm">Everyone hears everyone: each robot sends its messages to all the others.</span><span data-in="slow down the swarm">Half the messages lost: 91 ticks. Healthy: 91.</span>')
-    s.setup(failure="lossy")
-    assert s.last() == 91
-    # The highlight needs robots that are still spread out, so most of the run comes after it.
-    s.ticks((0, 0), (s.cue("when everyone"), 22), (s.cue("broken robots"), 34), (s.end - 1, 91))
-    s.mark = "links", s.cue("when everyone"), s.cue("broken robots")
+def one_fault(fault, ticks, caption, result, cue, mark=None):
+    """A run of one failure at the paper's demo setting, which ends when the voice reaches cue."""
+    def shot(s):
+        s.layout("full", strip=f'<span data-in="" data-out="{cue}">{caption}</span><span data-in="{cue}">{result}</span>')
+        s.setup(failure=fault, n_faulty=3)
+        assert s.last() == ticks, (fault, s.last())
+        s.ticks((0, 0), (min(s.cue(cue) + 1, s.end - 1.8), ticks))
+        if mark:
+            s.mark = "links", s.cue(mark), s.cue(cue)
+    return shot
 
 
 def one_liar(s):
-    s.layout("full", strip='<span data-in="" data-out="By tick forty-six">1 robot of 12 is lying.</span><span data-in="By tick forty-six">Tick 46: all 11 honest robots are at the false leak.</span>')
+    s.layout("full", strip='<span data-in="" data-out="Robots that believe">1 robot of 12 is lying.</span><span data-in="Robots that believe" data-out="By tick forty-six">Orange: robots that believe the lie.</span><span data-in="By tick forty-six">Tick 46: all 11 honest robots are at the false leak.</span>')
     s.setup(failure="byzantine", n_faulty=1)
     assert s.demo.evaluate("run.ticks.at(-1)[1].trapped") == 46
     s.ticks((0, 0), (s.cue("By tick forty-six"), 46), (s.end - 1, 91))
@@ -336,24 +375,24 @@ def rule(s):
 
 
 def recovery(s):
-    s.layout("full", strip='<span data-in="" data-out="So they keep">Three liars, and robots that double-check.</span><span data-in="So they keep" data-out="It takes much">Still searching (fast forward)</span><span data-in="It takes much">They find the real leak at tick 462. Healthy: 91.</span>')
+    s.layout("full", strip='<span data-in="" data-out="and keep searching">Three liars, and robots that double-check.</span><span data-in="and keep searching" data-out="It takes much">Still searching (fast forward)</span><span data-in="It takes much">They find the real leak at tick 462. Healthy: 91.</span>')
     s.setup(failure="byzantine", n_faulty=3, check=True)
     assert s.last() == 462
-    s.ticks((0, 0), (s.cue("So they keep"), 60), (s.cue("It takes much"), 462))
+    s.ticks((0, 0), (s.cue("and keep searching"), 60), (s.cue("It takes much"), 462))
 
 
 def rate(part, fault, comm):
-    with open(ROOT / "paper/data" / part / "summary.csv", newline="") as f:
+    with open(ROOT / "paper/data/robots_30" / part / "summary.csv", newline="") as f:
         r = next(r for r in csv.DictReader(f) if (r["failure_mode"], r["comm_mode"]) == (fault, comm))
     return float(r["converged_pct"]), float(r["converged_lo"]), float(r["converged_hi"])
 
 
 def results(s):
     x0, wide = 520, 1000
-    rows = [(150, "Healthy", rate("main/trust", "none", "A"), "#6ea8ff", "the connected swarm always"), (240, "3 crashed", rate("main/trust", "silent", "A"), "#6ea8ff", "even with three crashes"),
-            (330, "1 liar", rate("liars_1/trust", "byzantine", "A"), "#ff7a6e", "One liar cuts"), (420, "3 liars, robots check", rate("main/verify", "byzantine", "A"), "#6ee196", "Checking brings"),
-            (630, "Nearby only", rate("liars_1/trust", "byzantine", "B"), "#ff7a6e", "Without it"), (720, "Nearby, passed on", rate("liars_1/trust", "byzantine", "C"), "#ff7a6e", "With it, five")]
-    assert [r[2][0] for r in rows] == [100, 100, 10, 99, 43, 5]
+    rows = [(150, "Healthy", rate("main/trust", "none", "A"), "#6ea8ff", "the swarm always"), (240, "8 crashed", rate("main/trust", "silent", "A"), "#6ea8ff", "even when eight robots"),
+            (330, "1 liar", rate("liars_1/trust", "byzantine", "A"), "#ff7a6e", "One liar cuts"), (420, "8 liars, robots check", rate("main/verify", "byzantine", "A"), "#6ee196", "Checking brings"),
+            (630, "Nearby only", rate("liars_1/trust", "byzantine", "B"), "#ff7a6e", "Without it"), (720, "Nearby, passed on", rate("liars_1/trust", "byzantine", "C"), "#ff7a6e", "With it, seven")]
+    assert [r[2][0] for r in rows] == [100, 100, 12, 100, 49, 7]
     bars = ""
     for y, label, (value, low, high), colour, cue in rows:
         a, b = x0 + wide * low / 100, x0 + wide * high / 100
@@ -362,13 +401,13 @@ def results(s):
           <path d="M{a} {y + 28}H{b}M{a} {y + 17}v22M{b} {y + 17}v22" stroke="#1c1d1b" stroke-width="7"/><path d="M{a} {y + 28}H{b}M{a} {y + 17}v22M{b} {y + 17}v22" stroke="#ece8de" stroke-width="3"/>
           <text x="{max(b, x0 + wide * value / 100) + 24}" y="{y + 42}" font-size="42" font-weight="700">{value:.0f}</text></g>"""
     talk = x0 + wide * rate("main/trust", "none", "none")[0] / 100
-    s.layout("slide", f"""<h1 data-in="">100 maps: how often does the swarm find the leak?</h1>
+    s.layout("slide", f"""<h1 data-in="">30 robots, 100 maps: how often does the swarm find the leak?</h1>
       <svg viewBox="0 0 1700 850" width="1700" height="850" style="margin-top:14px">
       <text data-in="" x="0" y="112" font-size="30" font-weight="700" style="fill:#aaa598">Everyone hears everyone</text>
       <g data-in="Passing messages on"><text x="0" y="592" font-size="30" font-weight="700" style="fill:#aaa598">One liar, robots hear only those nearby</text><path d="M{x0} 610V796" stroke="#aaa598" stroke-width="2"/></g>
-      {bars}<g data-in="Robots that never"><path d="M{talk} 128V500" stroke="#ffc04a" stroke-width="4" stroke-dasharray="12 9"/><text x="{talk}" y="112" text-anchor="middle" font-size="30" style="fill:#ffc04a">robots that never talk: 51</text></g>
+      {bars}<g data-in="Robots that never"><path d="M{talk} 128V500" stroke="#ffc04a" stroke-width="4" stroke-dasharray="12 9"/><text x="{talk}" y="112" text-anchor="middle" font-size="30" style="fill:#ffc04a">robots that never talk: {rate("main/trust", "none", "none")[0]:.0f}</text></g>
       <path d="M{x0} 130V500" stroke="#aaa598" stroke-width="2"/>
-      <text data-in="" x="{x0}" y="838" font-size="25" style="fill:#aaa598">% of 100 maps where 8 of 12 robots reach the leak within 600 ticks. Thin lines: 95% intervals.</text></svg>""")
+      <text data-in="" x="{x0}" y="838" font-size="25" style="fill:#aaa598">% of 100 maps where 20 of 30 robots reach the leak within 600 ticks. Thin lines: 95% intervals.</text></svg>""")
 
 
 def close(s):
@@ -382,12 +421,17 @@ def close(s):
     t = s.cue("you can hide")
     s.move(t - .9, t - .1, lambda: s.middle("#move"))
     s.on(t, s.click())
-    t, start = s.cue("choose the fault"), t + .3
+    t, start = s.cue("choose the failure"), t + .3
     s.move(start, t - .3, lambda: open_square(s, 12, 28))
     s.on(t, s.click(True, 14))
 
 
-SHOTS = {"01": hook, "02": problem, "03": features, "04": how, "05": crash, "06": lost, "07": one_liar, "08": rule, "09": recovery, "10": results, "11": close}
+SHOTS = {"01": hook, "02": why, "03": failures, "04": how, "05": architecture, "06": features,
+         "07": one_fault("silent", 99, "Crash: 3 of 12 robots stop.", "3 robots crashed: 99 ticks. Healthy: 91.", "The others still"),
+         "08": one_fault("biased", 91, "Bad sensors: 3 of 12 robots read 30 too low.", "3 bad sensors: 91 ticks. Healthy: 91.", "so there is no"),
+         "09": one_fault("lossy", 91, "Lost messages: each has a 1 in 2 chance to vanish.", "Half the messages lost: 91 ticks. Healthy: 91.", "so the news", "Each robot repeats"),
+         "10": one_fault("stale", 94, "Late messages: every message arrives 5 ticks late.", "Late messages: 94 ticks. Healthy: 91.", "The swarm is only"),
+         "11": one_liar, "12": rule, "13": recovery, "14": results, "15": close}
 
 
 def render(numbers, seed, probe):
@@ -406,8 +450,8 @@ def render(numbers, seed, probe):
             shot = Shot(page, name, said, times[name])
             SHOTS[name[:2]](shot)
             only = {round((shot.frames - 1) * q) for q in probe} if probe else None
-            # The click at the end of 08 continues straight into 09.
-            shot.render(OUT / f"{name}.mp4", fade_in=name[:2] != "09", fade_out=name[:2] != "08", only=only)
+            # The click at the end of 12 continues straight into 13.
+            shot.render(OUT / f"{name}.mp4", fade_in=name[:2] != "13", fade_out=name[:2] != "12", only=only)
             print(name, f"{shot.end:.1f} s", flush=True)
             page.close()
         browser.close()
@@ -454,7 +498,7 @@ def main():
     if args.worker:
         return render(args.parts, args.seed, args.probe)
     lines = line_sheets()
-    assert [n[:2] for n in lines] == list(SHOTS), "line sheets and shots differ"
+    assert [n[:2] for n in lines] == list(SHOTS), "line sheet and shots differ"
     real = [voice(n, said)[1] for n, said in lines.items()]
     if args.assemble:
         return assemble(lines, real)

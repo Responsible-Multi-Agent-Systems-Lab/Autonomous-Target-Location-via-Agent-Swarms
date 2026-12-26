@@ -31,3 +31,4 @@ paper/*.zip
 
 .vercel
 .env*
+docs/video/audio/

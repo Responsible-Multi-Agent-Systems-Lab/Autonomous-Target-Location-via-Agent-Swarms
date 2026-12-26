@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+:root { --head: "Palatino Linotype", Palatino, Georgia, serif; --ink: #ece8de; --soft: #aaa598; --line: #45433d; --robot: #6ea8ff; --leak: #6ee196; --bad: #ff7a6e; --page: #1c1d1b; --card: #262724; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; background: var(--page); color: var(--ink); font: 30px/1.35 "Gill Sans MT", "Trebuchet MS", sans-serif; }
+iframe { position: absolute; border: 0; }
+.full iframe { left: 0; top: 0; width: 1920px; height: 984px; }
+.split iframe { left: 660px; top: 0; width: 1260px; height: 1080px; }
+.slide iframe { display: none; }
+#strip { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; background: var(--card); border-top: 1px solid var(--line); display: grid; place-content: center; font: 40px/1 var(--head); }
+#strip span { grid-area: 1/1; text-align: center; }
+.split #strip, .slide #strip { display: none; }
+#text { position: absolute; }
+.split #text { left: 0; top: 0; width: 660px; height: 1080px; padding: 72px 52px; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; }
+.full #text { display: none; }
+.slide #text { inset: 0; padding: 64px 110px; }
+h1 { font: 400 60px/1.1 var(--head); } h2 { font: 400 46px/1.15 var(--head); margin-bottom: 26px; }
+h3 { font: 700 30px/1.2 var(--head); color: var(--robot); margin: 38px 0 8px; }
+.soft { color: var(--soft); } .bad { color: var(--bad); }
+.list p { padding: 17px 0; border-top: 1px solid var(--line); font-size: 33px; }
+svg text { fill: var(--ink); }
+#cursor { position: absolute; left: 0; top: 0; width: 40px; height: 40px; pointer-events: none; display: none; z-index: 5; filter: drop-shadow(0 2px 3px #000a); }
+#fade { position: absolute; inset: 0; background: #1c1d1b; pointer-events: none; opacity: 0; z-index: 9; }
+</style>
+<body>
+<iframe></iframe><div id="text"></div><div id="strip"></div>
+<svg id="cursor" viewBox="0 0 20 20"><path d="M2 1v15l4-3.6 2.6 6 2.6-1.1-2.6-5.9H14z" fill="#fff" stroke="#111" stroke-width="1"/></svg>
+<div id="fade"></div>
+<script>
+const ease = q => { q = Math.max(0, Math.min(1, q)); return 1 - (1 - q) ** 3; };
+// Every moving part is a function of the time, so a frame never depends on how fast it was rendered.
+function at(t, fade) {
+  for (const el of document.querySelectorAll("[data-in]")) {
+    const q = ease((t - el.dataset.in) / .5), out = el.dataset.out ? 1 - ease((t - el.dataset.out) / .3) : 1;
+    el.style.opacity = q * out;
+  }
+  for (const el of document.querySelectorAll("[data-grow]")) el.setAttribute("width", el.dataset.w * ease((t - el.dataset.grow) / .9));
+  document.querySelector("#fade").style.opacity = fade;
+}
+function cursor(x, y) { const c = document.querySelector("#cursor"); c.style.display = x == null ? "none" : "block"; if (x != null) c.style.transform = `translate(${x - 4}px, ${y - 2}px)`; }
+</script>

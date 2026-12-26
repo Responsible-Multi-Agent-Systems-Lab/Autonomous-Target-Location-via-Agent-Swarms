@@ -84,9 +84,9 @@ jobs:
           path: docs/video/out
           merge-multiple: true
       - run: python docs/video/build.py --assemble
-      - name: One still every 4 seconds, and the loudness
+      - name: One still every 2 seconds, and the loudness
         run: |
           cd docs/video/out
-          ffmpeg -hide_banner -loglevel error -i demo-video*.mp4 -vf "fps=1/4,scale=640:-1,tile=4x4" -q:v 3 demo-video-stills-%d.jpg
+          ffmpeg -hide_banner -loglevel error -i demo-video*.mp4 -vf "fps=1/2,scale=640:-1,tile=4x4" -q:v 3 demo-video-stills-%d.jpg
           ffmpeg -hide_banner -nostats -i demo-video*.mp4 -vn -af ebur128=peak=true -f null - 2>&1 | tail -14
       - run: gh release upload voices docs/video/out/demo-video* --clobber

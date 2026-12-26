@@ -72,6 +72,21 @@ def when(marks, place):
             return t0 + (t1 - t0) * (place - p0) / (p1 - p0)
 
 
+# Drawn over the demo's own picture: the message lines in use, or the robots that believe the lie.
+MARK = """(kind, q, t) => {
+  $('#comm').style.boxShadow = kind == 'links' ? `0 0 0 5px rgba(255,255,255,${q})` : '';
+  if (q) panes.forEach((p, i) => { const v = view(i); for (const o of p.views) {
+    const g = o.c.getContext('2d'), { cx, cy, s, tilt, n } = o.ground, ca = Math.cos(o.flat ? 0 : angle), sa = Math.sin(o.flat ? 0 : angle);
+    const feet = v.pos.map(([x, y], k) => { const a = x + .5 + Math.cos(k * 2.4) * .42 - n / 2, b = y + .5 + Math.sin(k * 2.4) * .42 - n / 2; return [cx + (a * ca - b * sa) * s, cy + (a * sa + b * ca) * tilt * s]; });
+    g.lineWidth = Math.max(1.5, s * .16); g.strokeStyle = `rgba(255,255,255,${.6 * q})`;
+    if (kind == 'links') for (const [a, b] of v.now.links) { g.beginPath(); g.moveTo(...feet[a]); g.lineTo(...feet[b]); g.stroke(); }
+    g.lineWidth = Math.max(2, s * .3); g.strokeStyle = kind == 'links' ? `rgba(255,255,255,${q})` : `rgba(255,192,74,${q})`;
+    const size = s * (1.5 + .5 * Math.sin(t * 7));
+    for (const k of kind == 'links' ? feet.keys() : v.fooled) { g.beginPath(); g.ellipse(...feet[k], size, size * tilt, 0, 0, 7); g.stroke(); }
+  } });
+}"""
+
+
 class Shot:
     """One part of the video: the stage page, the demo inside it, and the time of each spoken phrase."""
 
@@ -79,7 +94,7 @@ class Shot:
         self.page, self.name, self.said, self.marks = page, name, said, spoken["marks"]
         self.frames = round((LEAD + spoken["seconds"] + TAIL) * FPS)
         self.end = self.frames / FPS
-        self.events, self.path, self.clock = [], [], lambda t: 0
+        self.events, self.path, self.clock, self.mark = [], [], lambda t: 0, None
 
     def cue(self, phrase):
         assert self.said.count(phrase) == 1, (self.name, phrase)
@@ -103,8 +118,8 @@ class Shot:
     def ready(self):
         self.demo.wait_for_function("run && run.ended", timeout=60_000)
 
-    def setup(self, placing=False, **state):
-        self.demo.evaluate("""([s, p]) => { Object.assign(state, s); placing = p; for (const k of ['failure', 'comm']) $('#' + k).value = state[k]; start(); }""", [state, placing])
+    def setup(self, **state):
+        self.demo.evaluate("""s => { Object.assign(state, s); placing = false; for (const k of ['failure', 'comm']) $('#' + k).value = state[k]; start(); }""", state)
         self.ready()
 
     def last(self):
@@ -176,6 +191,9 @@ class Shot:
                 # The slow turn of the 3D model keeps the picture alive while the clock waits.
                 self.demo.evaluate("([k, t, a]) => { if (!run) return; run.fast = false; run.clock = Math.min(k, run.ticks.length - 1); angle = a; render(t); }",
                                    [self.clock(t), t, .62 + .10 * (t / self.end)])
+                if self.mark:
+                    kind, t0, t1 = self.mark
+                    self.demo.evaluate(f"a => ({MARK})(...a)", [kind, max(0, min(1, (t - t0) / .3, (t1 - t) / .3)), t])
             shot = self.page.screenshot(type="jpeg", quality=96)
             if pipe:
                 pipe.stdin.write(shot)
@@ -191,9 +209,10 @@ WIDE = "body { grid-template-columns: minmax(0, 1fr) !important } #panel { displ
 
 
 def hook(s):
-    s.layout("full", strip='<span data-in="">Same robots. Same map. Three are lying.</span>', css=WIDE)
+    s.layout("full", strip='<span data-in="" data-out="Watch the others">Same robots. Same map. Three are lying.</span><span data-in="Watch the others">Orange robots believe the lie.</span>', css=WIDE)
     s.setup(failure="byzantine", n_faulty=3)
-    s.ticks((0, 0), (s.cue("Watch the others"), 0), (s.cue("and they never"), 46), (s.end - .6, 91))
+    s.ticks((0, 0), (s.cue("and they never"), 46), (s.end - .6, 91))
+    s.mark = "fooled", s.cue("Watch the others"), s.cue("and they never")
 
 
 def problem(s):
@@ -204,7 +223,7 @@ def problem(s):
       <p data-in="But a message" style="margin-top:10px">The same messages can spread a <span class="bad">mistake</span> or a <span class="bad">lie</span>.</p>
       <div data-in="It is for"><h3>Who it is for</h3><p>Researchers, teachers and students of multi-agent systems.</p></div>""", css=SOLO)
     s.setup(failure="byzantine", n_faulty=3)
-    s.ticks((0, 0), (1, 0), (s.end - 4, 91))
+    s.ticks((0, 0), (s.end - 1, 91))
 
 
 def features(s):
@@ -213,7 +232,7 @@ def features(s):
       <p data-in="You choose the total">3 to 30 robots, any number failing</p><p data-in="who hears whom">Four ways to talk</p>
       <p data-in="You can also">Your own place for the leak</p><p data-in="It all runs">In a browser, no network needed</p></div>""")
     s.setup(failure="byzantine", n_faulty=3)
-    s.play_from(.5, 14)
+    s.play_from(0, 12)
 
     def option(select, value):
         return lambda: s.middle(f"#{select} option[value={value}]")
@@ -279,38 +298,39 @@ def how(s):
       <g data-in="The browser and"><rect x="138" y="440" width="280" height="68" rx="8" fill="#34352f" stroke="#6ea8ff" stroke-width="2"/><text x="278" y="483" text-anchor="middle" font-size="28" font-weight="700">One simulator</text>
       <path d="M210 508 142 566M346 508l68 58" stroke="#ece8de" stroke-width="2" fill="none"/>{tile(2, 262, "Browser demo", "one map, live")}{tile(292, 262, "Experiments", "100 maps each")}</g></svg>""", css=SOLO)
     s.setup(failure="byzantine", n_faulty=3)
-    s.ticks((0, 0), (s.cue("Each robot repeats"), 0), (s.end - 5, 91))
+    s.ticks((0, 0), (s.end - 1, 91))
 
 
 def crash(s):
     s.layout("full", strip='<span data-in="" data-out="It only takes">3 of 12 robots crash.</span><span data-in="It only takes">3 robots crashed: 99 ticks. Healthy: 91.</span>')
     s.setup(failure="silent", n_faulty=3)
     assert s.last() == 99
-    s.ticks((0, 0), (s.cue("Three of them"), 0), (s.cue("It only takes"), 99))
+    s.ticks((0, 0), (s.cue("It only takes"), 99))
 
 
 def lost(s):
-    s.layout("full", strip='<span data-in="" data-out="So when everyone">Half of all messages are lost.</span><span data-in="So when everyone">Half the messages lost: 91 ticks. Healthy: 91.</span>')
+    s.layout("full", strip='<span data-in="" data-out="when everyone">Half of all messages are lost.</span><span data-in="when everyone" data-out="broken robots">Everyone hears everyone: each robot sends its messages to all the others.</span><span data-in="broken robots">Half the messages lost: 91 ticks. Healthy: 91.</span>')
     s.setup(failure="lossy")
     assert s.last() == 91
-    s.ticks((0, 0), (1, 0), (s.cue("So when everyone"), 91))
+    s.ticks((0, 0), (s.cue("broken robots"), 91))
+    s.mark = "links", s.cue("when everyone"), s.cue("broken robots")
 
 
 def one_liar(s):
     s.layout("full", strip='<span data-in="" data-out="By tick forty-six">1 robot of 12 is lying.</span><span data-in="By tick forty-six">Tick 46: all 11 honest robots are at the false leak.</span>')
     s.setup(failure="byzantine", n_faulty=1)
     assert s.demo.evaluate("run.ticks.at(-1)[1].trapped") == 46
-    s.ticks((0, 0), (s.cue("It keeps saying"), 0), (s.cue("By tick forty-six"), 46), (s.end - 1, 91))
+    s.ticks((0, 0), (s.cue("By tick forty-six"), 46), (s.end - 1, 91))
 
 
 def rule(s):
     s.layout("full", strip='<span data-in="">New rule: ignore claims about a place you have already checked.</span>')
     s.setup(failure="byzantine", n_faulty=3)
-    end, t = s.last(), s.end - 1
+    end, t = s.last(), s.end - .5
     # The button only exists once the page has drawn the fooled swarm.
     s.demo.evaluate("k => { run.clock = k; render(0); }", end)
-    s.ticks((0, end), (1, end))
-    s.move(.5, t - .2, lambda: s.middle("#check"))
+    s.ticks((0, 0), (t - 1.5, end))
+    s.move(t - 2.5, t - .2, lambda: s.middle("#check"))
     s.on(t, s.click(True, 0))
 
 
@@ -356,9 +376,13 @@ def close(s):
     s.layout("split", f"""<h1 data-in="">Broken robots slow a swarm.</h1><h1 class="bad" data-in="Lying robots stop" style="margin-top:14px">Lying robots stop it.</h1>
       <div data-in="At AAMAS" style="margin-top:44px"><h3 style="margin-top:0">Try it now</h3>{code}<p style="font-size:27px;margin-top:8px">{DEMO}</p>
       <h3>Code, MIT licence</h3><p style="font-size:22px">{CODE}</p></div>""")
-    s.setup(placing=True, failure="byzantine", n_faulty=3)
-    t = s.cue("choose the fault")
-    s.move(t - 2, t - .3, lambda: open_square(s, 12, 28))
+    s.setup(failure="byzantine", n_faulty=3)
+    s.play_from(0, 10)
+    t = s.cue("you can hide")
+    s.move(t - .9, t - .1, lambda: s.middle("#move"))
+    s.on(t, s.click())
+    t, start = s.cue("choose the fault"), t + .3
+    s.move(start, t - .3, lambda: open_square(s, 12, 28))
     s.on(t, s.click(True, 14))
 
 

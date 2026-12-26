@@ -19,7 +19,7 @@ File name: `01-aryaman-hook`
 
 On screen: Clip 1, healthy swarm beside three liars. Caption: "Same robots. Same map. Three are lying."
 
-> These two swarms are searching for the same gas leak. On the right, three robots are lying about where it is. Watch the others turn orange. They believe the lie, and they never find the real leak.
+> These two swarms are searching for the same gas leak. On the right, three robots are lying about where it is. Watch the others turn orange. They believe the lie, and they never find the real gas leak.
 
 ### 02-problem (about 30 seconds)
 
@@ -27,7 +27,7 @@ File name: `02-aryaman-problem`
 
 On screen: Title, authors, BITS Pilani, AAMAS 2027 Demonstration. Then "The problem" and "Who it is for". Clip 2, healthy swarm.
 
-> This is Failures in Search and Rescue. Robot teams find hazards faster when they share what they sense. But a message can also carry a mistake, or a lie, across the whole team. Our testbed shows which failures a team survives, and which ones stop it. It is for researchers who study robust multi-agent systems, and for teachers and students who want to see these failures happen.
+> This is Failures in Search and Rescue. Robot teams find hazards faster when they share what they sense. But a message can also carry a mistake, or a lie, across the whole team. Our testbed shows which failures a team survives, and which one stops it. It is for researchers who study robust multi-agent systems, and for teachers and students who want to see these failures happen.
 
 ### 04-how-it-works (about 40 seconds)
 

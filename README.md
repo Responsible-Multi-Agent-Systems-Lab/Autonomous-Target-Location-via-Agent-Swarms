@@ -27,11 +27,13 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="116 tests" src="https://img.shields.io/badge/tests-116-brightgreen">
+  <img alt="117 tests" src="https://img.shields.io/badge/tests-117-brightgreen">
   <img alt="Works offline" src="https://img.shields.io/badge/network-not%20needed-lightgrey">
 </p>
 
 ---
+
+**[Try the demo online](https://failures-in-search-and-rescue.vercel.app)**, with nothing to install.
 
 Robot teams find hazards faster when they share what they sense. The same messages can carry
 one robot's mistake, or its lie, to every other robot. This testbed shows which failures a team
@@ -125,7 +127,8 @@ median number of ticks; a dash means the median run never gathered.
 | 1 liar, robots check claims |  | **99** (211) | 68 (405) | 77 (373) |
 | 3 liars, robots check claims | 51 (578) | **99** (232) | 71 (401) | 76 (358) |
 
-<sub>40x40 grid, 12 robots, radio radius 8, maps 1 to 100. Gathered means 8 of the 12 robots are at the leak, in every row.</sub>
+<sub>40x40 grid, 12 robots, radio radius 8, maps 1 to 100. Gathered means 8 of the 12 robots are at the leak, in every row.
+The paper calls the four columns None, Global, Local and Gossip, and gives mean ± standard deviation instead of the median.</sub>
 
 - **Broken robots only slow a connected swarm down.** Three crashes cost `A` a median of 12 ticks.
 - **Crashes do hurt a poorly connected swarm.** `B`, `C` and `none` lose 19 to 25 points, because
@@ -278,6 +281,7 @@ uv run --extra dev pytest -q
 
 ```
 start.py          starts the demo
+api/index.py      the same demo, hosted on Vercel
 swarm/
   grid.py         walls, connectivity, walking distance, line of sight
   field.py        the hidden source and the readings around it

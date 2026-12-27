@@ -414,11 +414,11 @@ def close(s):
     import segno
     code = segno.make("https://" + DEMO, error="m").svg_inline(scale=7, dark="#1c1d1b", light="#ffffff", border=2)
     s.layout("split", f"""<h1 data-in="">Broken robots slow a swarm.</h1><h1 class="bad" data-in="Lying robots stop" style="margin-top:14px">Lying robots stop it.</h1>
-      <div data-in="At AAMAS" style="margin-top:44px"><h3 style="margin-top:0">Try it now</h3>{code}<p style="font-size:27px;margin-top:8px">{DEMO}</p>
+      <div data-in="You can hide" style="margin-top:44px"><h3 style="margin-top:0">Try it now</h3>{code}<p style="font-size:27px;margin-top:8px">{DEMO}</p>
       <h3>Code, MIT licence</h3><p style="font-size:22px">{CODE}</p></div>""")
     s.setup(failure="byzantine", n_faulty=3)
     s.play_from(0, 10)
-    t = s.cue("you can hide")
+    t = s.cue("You can hide")
     s.move(t - .9, t - .1, lambda: s.middle("#move"))
     s.on(t, s.click())
     t, start = s.cue("choose the failure"), t + .3

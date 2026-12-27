@@ -131,4 +131,4 @@ File name: `15-close`
 
 On screen: "Broken robots slow a swarm. Lying robots stop it." Demo address, QR code, code link.
 
-> Broken robots slow a swarm down. Lying robots stop it. At AAMAS, you can hide the leak, choose the failure, and try to break the swarm yourself. Thank you.
+> Broken robots slow a swarm down. Lying robots stop it. You can hide the leak, choose the failure, and try to break the swarm yourself. Thank you.

@@ -27,13 +27,13 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="117 tests" src="https://img.shields.io/badge/tests-117-brightgreen">
+  <img alt="119 tests" src="https://img.shields.io/badge/tests-119-brightgreen">
   <img alt="Works offline" src="https://img.shields.io/badge/network-not%20needed-lightgrey">
 </p>
 
 ---
 
-**[Try the demo online](https://failures-in-search-and-rescue.vercel.app)**, with nothing to install.
+**[Try the demo online](https://responsible-multi-agent-systems-lab.github.io/Autonomous-Target-Location-via-Agent-Swarms/)**, with nothing to install. The Python simulator runs inside your browser.
 
 Robot teams find hazards faster when they share what they sense. The same messages can carry
 one robot's mistake, or its lie, to every other robot. This testbed shows which failures a team
@@ -281,6 +281,7 @@ uv run --extra dev pytest -q
 ```
 start.py          starts the demo
 api/index.py      the same demo, hosted on Vercel
+pages/            the same demo as a static site, hosted on GitHub Pages
 swarm/
   grid.py         walls, connectivity, walking distance, line of sight
   field.py        the hidden source and the readings around it

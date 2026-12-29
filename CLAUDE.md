@@ -81,8 +81,8 @@ project fact instead.
 
 ## Workflow
 
-- `/think` — for non-obvious design work, use it before committing to an approach
-- `/debug` or the `debugger` agent — root cause before fix
+- Non-obvious design work: agree on an approach before building (`/kickoff`, if you have it)
+- Bugs: find the root cause before the fix (`/fix-bug`, if you have it)
 - `mimi-close` — end-of-session memory synchronisation
 
 ## Git
